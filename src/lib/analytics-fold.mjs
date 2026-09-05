@@ -44,6 +44,63 @@ export function inTerritory(rows, territory) {
 	return (rows ?? []).filter((r) => String(r.Territory ?? '').toLowerCase().includes(want));
 }
 
+/**
+ * The columns that carry a measurement. Everything else identifies the row, and
+ * that is what makes two rows the same row.
+ */
+const MEASURES = new Set(['Counts', 'Unique Counts', 'Unique Devices', 'Sessions', 'Crashes', 'Active Devices']);
+
+/** @type {(r: Row) => string} */
+const rowKey = (r) =>
+	JSON.stringify(
+		Object.keys(r)
+			.filter((k) => !MEASURES.has(k))
+			.sort()
+			.map((k) => [k, r[k]]),
+	);
+
+/**
+ * One row per identity, keeping the last one seen.
+ *
+ * Apple's daily instances overlap: the instance published for 2026-08-27 and
+ * the one for 2026-08-28 both carried the same 2026-08-25 and 2026-08-26 rows,
+ * verified against a live account — 153 and 552 impressions each, counted once
+ * per instance. Summing every segment turned 1,554 impressions into 2,259.
+ *
+ * Segments arrive oldest instance first, so the last copy of a row is the most
+ * recently published one: a restated day replaces the day it restates.
+ * @param {Row[]|undefined} rows
+ * @returns {Row[]}
+ */
+export function dedupeRows(rows) {
+	/** @type {Map<string, Row>} */
+	const by = new Map();
+	for (const r of rows ?? []) by.set(rowKey(r), r);
+	return [...by.values()];
+}
+
+/**
+ * Rows whose own `Date` falls inside the pull window.
+ *
+ * A daily instance is not one day of data: the 2026-08-27 instance carried rows
+ * back to 2026-08-24. Folding the file as it comes reports days nobody asked
+ * for under the window they did ask for — `--from 2026-08-27 --to 2026-08-28`
+ * reported 2,259 impressions where the window itself held 568.
+ * @param {Row[]|undefined} rows
+ * @param {{from?: string, to?: string}|null} [window]
+ * @returns {Row[]}
+ */
+export function inWindow(rows, window) {
+	const { from, to } = window ?? {};
+	if (!from || !to) return rows ?? [];
+	return (rows ?? []).filter((r) => {
+		const day = String(r.Date ?? '').slice(0, 10);
+		// A row with no date cannot be placed; dropping it would silently lose a
+		// report whose layout does not carry one.
+		return !day || (day >= from && day <= to);
+	});
+}
+
 /** Impressions and product-page views, off the long Event/Counts layout.
  * @param {Row[]|undefined} rows
  * @returns {{impressions: number, pageViews: number}}
@@ -112,12 +169,13 @@ export function foldCrashes(rows, devices) {
  * would count the tap, not the download.
  *
  * @param {Record<string, Row[]>} byReport
- * @param {{names: Record<string, string>, territory?: string|null}} opts
+ * @param {{names: Record<string, string>, territory?: string|null, window?: {from?: string, to?: string}|null}} opts
  * @returns {{funnel: {impressions: number, pageViews: number, installs: number}, retention: ReturnType<typeof foldInstallDelete>|null, sessions: ReturnType<typeof foldSessions>|null, crashes: ReturnType<typeof foldCrashes>|null, reports: string[]}}
  */
-export function foldReports(byReport, { names, territory = null }) {
+export function foldReports(byReport, { names, territory = null, window = null }) {
 	/** @param {string} key */
-	const rows = (key) => (names[key] in byReport ? inTerritory(byReport[names[key]], territory) : undefined);
+	const rows = (key) =>
+		names[key] in byReport ? inWindow(dedupeRows(inTerritory(byReport[names[key]], territory)), window) : undefined;
 	const sessionRows = rows('sessions');
 	const deleteRows = rows('installDelete');
 	const crashRows = rows('crashes');

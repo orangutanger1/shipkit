@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	foldCrashes, foldDownloads, foldEngagement, foldInstallDelete, foldReports, foldSessions, inTerritory,
+	dedupeRows, foldCrashes, foldDownloads, foldEngagement, foldInstallDelete, foldReports, foldSessions,
+	inTerritory, inWindow,
 } from '../src/lib/analytics-fold.mjs';
 import { REPORTS } from '../src/lib/analytics-api.mjs';
 
@@ -91,4 +92,62 @@ test('foldReports reports an absent report as null rather than zero', () => {
 test('foldReports honours a territory across every report', () => {
 	const out = foldReports({ [REPORTS.engagement]: ENGAGEMENT }, { names: REPORTS, territory: 'canada' });
 	assert.deepEqual(out.funnel, { impressions: 373, pageViews: 0, installs: 0 });
+});
+
+
+// The overlap that made every funnel too big, copied from two real segments of
+// one pull (app 6797103341, --from 2026-08-27 --to 2026-08-28). Apple's daily
+// instances are rolling files: the 08-27 instance carried 08-24 → 08-26 and the
+// 08-28 one carried 08-25 → 08-27, so 08-25 and 08-26 arrived twice.
+const AUG_27_INSTANCE = [
+	{ Date: '2026-08-24', Event: 'Impression', Territory: 'US', Counts: '281' },
+	{ Date: '2026-08-25', Event: 'Impression', Territory: 'US', Counts: '153' },
+	{ Date: '2026-08-26', Event: 'Impression', Territory: 'US', Counts: '552' },
+];
+const AUG_28_INSTANCE = [
+	{ Date: '2026-08-25', Event: 'Impression', Territory: 'US', Counts: '153' },
+	{ Date: '2026-08-26', Event: 'Impression', Territory: 'US', Counts: '552' },
+	{ Date: '2026-08-27', Event: 'Impression', Territory: 'US', Counts: '568' },
+];
+
+test('a day that arrives in two instances is counted once', () => {
+	const rows = [...AUG_27_INSTANCE, ...AUG_28_INSTANCE];
+	assert.equal(foldEngagement(rows).impressions, 2259, 'what summing every segment used to report');
+	assert.equal(foldEngagement(dedupeRows(rows)).impressions, 1554, 'what those four days actually were');
+});
+
+test('a restated day replaces the day it restates', () => {
+	// Apple republishes a day when late data lands. Segments arrive oldest
+	// instance first, so the newer count is the one that survives — not both.
+	const restated = dedupeRows([
+		{ Date: '2026-08-26', Event: 'Impression', Territory: 'US', Counts: '552' },
+		{ Date: '2026-08-26', Event: 'Impression', Territory: 'US', Counts: '561' },
+	]);
+	assert.equal(restated.length, 1);
+	assert.equal(foldEngagement(restated).impressions, 561);
+});
+
+test('rows outside the pull window are not folded into it', () => {
+	// A daily instance is not a day of data. Asked for 08-27 → 08-28, Apple's
+	// files went back to 08-24, and every one of those days was reported under
+	// the window the operator asked for.
+	const rows = dedupeRows([...AUG_27_INSTANCE, ...AUG_28_INSTANCE]);
+	assert.equal(foldEngagement(inWindow(rows, { from: '2026-08-27', to: '2026-08-28' })).impressions, 568);
+	assert.equal(foldEngagement(inWindow(rows, null)).impressions, 1554, 'no window asked for is every row kept');
+	assert.equal(foldEngagement(inWindow(rows, { from: '2026-08-24', to: '2026-08-28' })).impressions, 1554);
+});
+
+test('a row with no date survives a windowed fold', () => {
+	// Not every report layout carries a Date column; dropping those rows would
+	// silently lose a whole report rather than trim it.
+	const rows = [{ Event: 'Impression', Territory: 'US', Counts: '7' }];
+	assert.equal(foldEngagement(inWindow(rows, { from: '2026-08-27', to: '2026-08-28' })).impressions, 7);
+});
+
+test('foldReports counts an overlapping window once, and only inside it', () => {
+	const byReport = { [REPORTS.engagement]: [...AUG_27_INSTANCE, ...AUG_28_INSTANCE] };
+	const all = foldReports(byReport, { names: REPORTS });
+	assert.equal(all.funnel.impressions, 1554);
+	const windowed = foldReports(byReport, { names: REPORTS, window: { from: '2026-08-27', to: '2026-08-28' } });
+	assert.equal(windowed.funnel.impressions, 568);
 });

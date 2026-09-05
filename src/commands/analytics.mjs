@@ -237,7 +237,7 @@ async function pull({ flags }) {
 			throw new ShipError('every analytics segment download failed', {
 				hint: 'the request exists but its data could not be fetched — `asc analytics view --request-id <id> --include-segments` shows the state of each instance',
 			});
-		const report = foldReports(byReport, { names: REPORTS, territory });
+		const report = foldReports(byReport, { names: REPORTS, territory, window: { from, to } });
 		if (!report.reports.includes(REPORTS.engagement) && !report.reports.includes(REPORTS.downloads))
 			throw new ShipError('Apple produced none of the reports the funnel is built from', {
 				hint: `wanted ${REPORTS.engagement} or ${REPORTS.downloads}; got ${report.reports.join(', ')}\nApple renames reports without notice — open an issue with that list.`,
