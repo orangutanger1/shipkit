@@ -17,6 +17,16 @@ test('rowsOf unwraps the nested Apple Ads pagination shape', () => {
 	assert.deepEqual(rowsOf({ data: { data: [1] } }), [1]);
 });
 
+test('rowsOf reads an explicit null list as an empty list', () => {
+	// What App Store Connect answers for a thing the app has none of: an app with
+	// no custom product pages comes back as `{"data": null, "links": {}}`. Read as
+	// an unrecognised payload it became one phantom row, and `ship meta cpp list`
+	// printed a live page with a null id and no name.
+	assert.deepEqual(rowsOf({ data: null, links: {} }), []);
+	assert.deepEqual(rowsOf({ prices: null }), []);
+	assert.deepEqual(rowsOf({ data: null }, { allowSingle: false }), []);
+});
+
 test('rowsOf wraps a single object by default', () => {
 	assert.deepEqual(rowsOf({ id: 'a' }), [{ id: 'a' }]);
 });

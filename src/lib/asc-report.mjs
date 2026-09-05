@@ -30,7 +30,14 @@ export function rowsOf(payload, { allowSingle = true } = {}) {
 	if (Array.isArray(payload)) return payload;
 	if (!payload || typeof payload !== 'object') return [];
 	for (const key of LIST_KEYS) {
-		if (Array.isArray(payload[key])) return payload[key];
+		const value = payload[key];
+		if (Array.isArray(value)) return value;
+		// asc answers `{"data": null}` for a thing the app has none of — verified
+		// against a fresh app record for custom product pages, subscriptions and
+		// analytics requests. That is an empty list, not a payload we failed to
+		// recognise, and wrapping it invented one blank row: `ship meta cpp list`
+		// reported a live custom product page with a null id on an app with none.
+		if (value === null) return [];
 	}
 	const inner = payload.data;
 	if (inner !== null && typeof inner === 'object' && !Array.isArray(inner) && Array.isArray(inner.data)) {
