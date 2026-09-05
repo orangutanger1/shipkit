@@ -115,6 +115,28 @@ test('apply stops before the push under --dry-run', async () => {
 	}
 });
 
+test('a dry run plans against the staged files, without writing into the repo', async () => {
+	// The plan is the thing operators trust before a real apply, and it used to be
+	// a plan of whatever `ship meta stage` last wrote: on a repo that had never
+	// staged, asc was pointed at an empty tree and answered "no changes" for a
+	// listing whose apply pushed seven fields. Verified against a live app.
+	ascOk();
+	const dir = await metaRepo();
+	setDryRun(true);
+	try {
+		const { out } = await meta(['apply'], { dir });
+		assert.match(out, /into a temporary tree/);
+		assert.match(out, /\+1 add/, 'the plan asc answered, not a plan of an empty directory');
+		const planned = (await calls()).find((call) => call.args.includes('--dry-run'));
+		const planDir = planned?.args[planned.args.indexOf('--dir') + 1];
+		assert.ok(planDir && !planDir.startsWith(join(dir, 'store')), `asc planned against ${planDir}`);
+		assert.equal(existsSync(join(dir, 'store', 'version')), false, 'a dry run writes nothing into the repo');
+		assert.equal(existsSync(planDir), false, 'and cleans up after itself');
+	} finally {
+		setDryRun(false);
+	}
+});
+
 test('apply refuses a version App Store Connect will not take metadata for', async () => {
 	ascOk([['versions list', { out: { data: [{ attributes: { versionString: '1.2.0', appStoreState: 'IN_REVIEW' } }] } }]]);
 	const dir = await metaRepo();

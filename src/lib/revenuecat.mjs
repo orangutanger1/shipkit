@@ -289,32 +289,46 @@ export const bundleOf = (app) => asRow(app).app_store?.bundle_id ?? asRow(app).b
  * than 0: "no data" and "zero revenue" lead to opposite decisions about whether
  * to keep buying installs.
  *
+ * Each metric carries its own window and they are not the same one: a live
+ * account answers `P0D` for active_trials and active_subscriptions and `P28D`
+ * for revenue, mrr and new_customers. A single `period` taken off the first
+ * metric therefore labelled 28 days of revenue as if it were a snapshot, so the
+ * window is reported per field.
+ *
  * @param {string} projectId
- * @returns {Promise<{project: string, period: Json|null, customers: number|null, trials: number|null, subscriptions: number|null, revenue: number|null, mrr: number|null, metrics: Json}>}
+ * @returns {Promise<{project: string, periods: Record<string, Json|null>, customers: number|null, trials: number|null, subscriptions: number|null, revenue: number|null, mrr: number|null, metrics: Json}>}
  */
 export async function overviewMetrics(projectId) {
 	const body = await rc(`/projects/${projectId}/metrics/overview`);
 	const metrics = asRow(body).metrics;
-	const by = new Map((Array.isArray(metrics) ? metrics : []).map((m) => [asRow(m).id, Number(asRow(m).value)]));
+	const by = new Map((Array.isArray(metrics) ? metrics : []).map((m) => [asRow(m).id, asRow(m)]));
+	/** @type {Record<string, Json|null>} */
+	const periods = {};
 	/**
+	 * @param {string} field
 	 * @param {...string} ids
 	 * @returns {number|null}
 	 */
-	const pick = (...ids) => {
+	const pick = (field, ...ids) => {
+		periods[field] = null;
 		for (const id of ids) {
-			const v = by.get(id);
-			if (typeof v === 'number' && Number.isFinite(v)) return v;
+			const row = by.get(id);
+			const v = Number(asRow(row).value);
+			if (row && Number.isFinite(v)) {
+				periods[field] = asRow(row).period ?? null;
+				return v;
+			}
 		}
 		return null;
 	};
 	return {
 		project: projectId,
-		period: asRow(Array.isArray(metrics) ? metrics[0] : undefined).period ?? null,
-		customers: pick('new_customers', 'active_users', 'active_subscribers'),
-		trials: pick('active_trials', 'new_trials'),
-		subscriptions: pick('active_subscriptions', 'new_subscriptions'),
-		revenue: pick('revenue'),
-		mrr: pick('mrr'),
+		periods,
+		customers: pick('customers', 'new_customers', 'active_users', 'active_subscribers'),
+		trials: pick('trials', 'active_trials', 'new_trials'),
+		subscriptions: pick('subscriptions', 'active_subscriptions', 'new_subscriptions'),
+		revenue: pick('revenue', 'revenue'),
+		mrr: pick('mrr', 'mrr'),
 		metrics: metrics ?? [],
 	};
 }

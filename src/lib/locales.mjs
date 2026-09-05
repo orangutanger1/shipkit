@@ -186,10 +186,13 @@ export function lintListing({ locale, file, data }) {
  * Shared URLs fall back to the primary locale, then to ship.config legal.*.
  * @param {Config} cfg
  * @param {string} version
- * @param {{write?: boolean}} [opts]
+ * @param {{write?: boolean, into?: string}} [opts] `into` writes the tree
+ *   somewhere other than the repo's store/ — what a dry run needs, so the plan
+ *   it prints is a plan of the current staged files rather than of whatever was
+ *   expanded last.
  * @returns {Promise<{written:string[], locales:string[]}>}
  */
-export async function stage(cfg, version, { write = true } = {}) {
+export async function stage(cfg, version, { write = true, into } = {}) {
 	const listings = await readStaged(cfg);
 	if (!listings.length)
 		throw new ShipError(`no staged listings in ${cfg.paths.staged}`, {
@@ -203,9 +206,13 @@ export async function stage(cfg, version, { write = true } = {}) {
 		marketingUrl: primary.data.marketingUrl ?? cfg.legal.marketingUrl,
 	};
 
-	const versionDir = cfg.versionDir(version);
+	// `into` relocates the expansion without moving the repo's own store/: the
+	// dry-run apply needs the tree asc would read *from this staged copy*, and
+	// writing it into the repo is exactly what a dry run must not do.
+	const appInfoDir = into ? join(into, 'app-info') : cfg.paths.appInfo;
+	const versionDir = into ? join(into, 'version', version) : cfg.versionDir(version);
 	if (write) {
-		await mkdir(cfg.paths.appInfo, { recursive: true });
+		await mkdir(appInfoDir, { recursive: true });
 		await mkdir(versionDir, { recursive: true });
 	}
 
@@ -221,7 +228,7 @@ export async function stage(cfg, version, { write = true } = {}) {
 			},
 			VERSION_FIELDS,
 		);
-		const a = join(cfg.paths.appInfo, `${locale}.json`);
+		const a = join(appInfoDir, `${locale}.json`);
 		const v = join(versionDir, `${locale}.json`);
 		if (write) {
 			await writeFile(a, `${JSON.stringify(appInfo, null, '\t')}\n`);

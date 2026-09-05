@@ -191,7 +191,28 @@ test('overviewMetrics tolerates a payload with no metrics array at all', async (
 	const fetch = async () => json({});
 	const out = await withFetch(fetch, () => overviewMetrics('projX'));
 	assert.deepEqual(out.metrics, []);
-	assert.equal(out.period, null);
+	assert.deepEqual(out.periods, { customers: null, trials: null, subscriptions: null, revenue: null, mrr: null });
 	assert.equal(out.revenue, null);
 	assert.equal(out.mrr, null);
+});
+
+test('overviewMetrics reports the window each number was measured over', async () => {
+	// RevenueCat's overview does not share one window: captured live, active
+	// trials and active subscriptions come back as P0D snapshots while revenue,
+	// mrr and new_customers are 28-day totals. One `period` off the first metric
+	// labelled four weeks of revenue as if it were today's number.
+	const { overviewMetrics } = await freshRcKeyed();
+	const fetch = async () => json({ currency: 'USD', object: 'overview_metrics', metrics: [
+		{ id: 'active_trials', name: 'Active Trials', period: 'P0D', unit: '#', value: 0 },
+		{ id: 'active_subscriptions', period: 'P0D', value: 2 },
+		{ id: 'mrr', period: 'P28D', value: 19.98 },
+		{ id: 'revenue', period: 'P28D', value: 41.5 },
+		{ id: 'new_customers', period: 'P28D', value: 3 },
+	] });
+	const out = await withFetch(fetch, () => overviewMetrics('projX'));
+	assert.equal(out.revenue, 41.5);
+	assert.equal(out.subscriptions, 2);
+	assert.equal(out.periods.revenue, 'P28D');
+	assert.equal(out.periods.subscriptions, 'P0D');
+	assert.equal(out.periods.customers, 'P28D');
 });

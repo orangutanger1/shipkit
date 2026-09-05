@@ -1,7 +1,8 @@
 // Listing lifecycle for `ship meta`: lint, pull, apply, migrate and keywords.
 // `store/staged/<locale>.json` is the authored source; store/app-info/ and
 // store/version/<v>/ are generated from it; the CPP writer is cpp-asc.mjs.
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { LIMITS, loadConfig, requireAppId, resolveVersion } from '../config.mjs';
@@ -353,10 +354,18 @@ export async function apply({ flags }) {
 
 	await gateOnLint(cfg, flags);
 
+	// A dry run must not write into the repo, but asc plans against a directory —
+	// so the expansion goes to a temporary one and asc is pointed at that. Before
+	// this, `--dry-run` planned against whatever `ship meta stage` last wrote:
+	// verified live, a first run over a fresh app reported "+0 add ~0 update
+	// -0 delete · asc reported no changes" for a listing whose real apply pushed
+	// seven fields. The preview said nothing would happen; the apply did.
+	let planDir = cfg.paths.store;
 	if (flags['no-stage']) note('--no-stage: pushing store/app-info + store/version as they are on disk');
 	else {
-		const { written, locales } = await expand(cfg, version, { write: !dry });
-		good(`staged ${locales.length} locales (${written.length} files)${dry ? c.dim(' — dry-run, not written') : ''}`);
+		planDir = dry ? await mkdtemp(join(tmpdir(), 'ship-meta-plan-')) : cfg.paths.store;
+		const { written, locales } = await expand(cfg, version, { write: true, into: dry ? planDir : undefined });
+		good(`staged ${locales.length} locales (${written.length} files)${dry ? c.dim(' — dry-run, into a temporary tree') : ''}`);
 	}
 
 	await requireApplyableState(cfg, appId, version, flags);
@@ -364,7 +373,8 @@ export async function apply({ flags }) {
 	const applyArgs = ['metadata', 'apply', '--app', appId, '--version', version, '--dir', cfg.paths.store, '--platform', cfg.asc.platform];
 
 	step('dry-run apply');
-	const plan = await asc([...applyArgs, '--dry-run']);
+	const plan = await asc(['metadata', 'apply', '--app', appId, '--version', version, '--dir', planDir, '--platform', cfg.asc.platform, '--dry-run']);
+	if (planDir !== cfg.paths.store) await rm(planDir, { recursive: true, force: true });
 	const counts = planCounts(plan);
 	info(`${c.green(`+${counts.add}`)} add  ${c.yellow(`~${counts.update}`)} update  ${c.red(`-${counts.delete}`)} delete`);
 	if (!counts.add && !counts.update && !counts.delete) note('asc reported no changes — the live listing already matches store/');
