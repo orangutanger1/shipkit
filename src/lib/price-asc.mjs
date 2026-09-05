@@ -151,11 +151,13 @@ function livePrice(r) {
 }
 
 /**
- * Territory → live price, first reading wins.
+ * Territory → live price, first reading wins. Internal: every caller reaches it
+ * through {@link livePrices} or {@link subscriptionPrices}, which is what keeps
+ * a refused read from arriving here as an empty payload.
  * @param {Json|undefined} payload
  * @returns {Map<string, PriceRow>}
  */
-export const priceMap = (payload) => {
+const priceMap = (payload) => {
 	/** @type {Map<string, PriceRow>} */
 	const map = new Map();
 	for (const r of rowsOf(payload)) {
