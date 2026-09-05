@@ -197,7 +197,10 @@ test('competitors falls back to the scored top apps, and says when there are non
 test('audit reports Apple tags, the asc keyword audit and the offline lint', async () => {
 	setBin('asc', [
 		['app-tags list', { out: { data: [{ attributes: { name: 'cycle tracking' } }] } }],
-		['metadata keywords audit', { out: { data: [] } }],
+		// The real envelope, captured from `asc metadata keywords audit` against a
+		// live version: findings live under `checks`, beside a `summary` and a
+		// per-locale block, exactly as `asc validate` reports them.
+		['metadata keywords audit', { out: { versionString: '1.0.0', summary: { errors: 0, warnings: 0, infos: 0, blocking: 0 }, locales: [{ locale: 'en-US', keywordCount: 11 }], checks: [] } }],
 	]);
 	const dir = await asoRepo({ 'store/staged/en-US.json': LISTING });
 	const { code, out } = await aso(['audit'], { dir });
@@ -265,12 +268,19 @@ test('competitors defaults to the apps the scored terms named', async () => {
 test('audit reports what the asc keyword audit found, and a clean field as clean', async () => {
 	setBin('asc', [
 		['app-tags list', { out: { data: [] } }],
-		['metadata keywords audit', { out: { data: [{ level: 'error', locale: 'en-US', message: 'keyword repeated in the name' }] } }],
+		['metadata keywords audit', { out: { summary: { errors: 1, warnings: 0, infos: 1, blocking: 0 }, checks: [
+			{ id: 'metadata.keywords.duplicate', severity: 'error', locale: 'en-US', field: 'keywords', message: 'keyword repeated in the name' },
+			// Apple's own word for an observation that blocks nothing. A live audit
+			// answered 25 of these across a shipped app's locales, and every one of
+			// them used to be dropped with the errors beside them.
+			{ id: 'metadata.keywords.underfilled', severity: 'info', locale: 'en-US', field: 'keywords', message: 'keyword field leaves 100 characters unused' },
+		] } }],
 	]);
 	const dir = await asoRepo({ 'store/staged/en-US.json': { locale: 'en-US', name: 'Demo', subtitle: 'Track your cycle', keywords: 'calendar,ovulation,cycle,fertility,period,log,tracker,reminder,health,notes,history' } });
 	const { code, out } = await aso(['audit'], { dir });
 	assert.equal(code, 1);
 	assert.match(out, /keyword repeated in the name/);
+	assert.match(out, /keyword field leaves 100 characters unused/, 'an info finding is reported, not swallowed');
 	assert.match(out, /Apple has generated none yet/);
 	assert.match(out, /keywords en-US/);
 });

@@ -302,9 +302,14 @@ export function competitorVocabulary(apps, locale) {
 
 // --- audit findings ---------------------------------------------------------
 
-/** Apple maps audit severity onto a report level; anything unknown reads as a warning. */
-/** @type {Record<string, 'fail'|'warn'|undefined>} */
-const LEVELS = { error: 'fail', fail: 'fail', failed: 'fail', critical: 'fail', warning: 'warn', warn: 'warn' };
+/**
+ * Apple maps audit severity onto a report level; anything unknown reads as a
+ * warning. `info` is Apple's own word for an observation that blocks nothing —
+ * an underfilled keyword field — so it reports as a pass carrying its message,
+ * the way `asc validate`'s info steps do.
+ */
+/** @type {Record<string, 'fail'|'warn'|'ok'|undefined>} */
+const LEVELS = { error: 'fail', fail: 'fail', failed: 'fail', critical: 'fail', warning: 'warn', warn: 'warn', info: 'ok', notice: 'ok' };
 
 /** Display names for Apple's generated app tags, across raw rows and JSON:API resources. */
 /** @type {(rows: any[]) => string[]} */

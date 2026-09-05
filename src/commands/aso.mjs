@@ -29,6 +29,7 @@ import {
 	useCache,
 } from '../lib/appstore.mjs';
 import { rowsOf } from '../lib/asc-report.mjs';
+import { validationItems } from '../lib/preflight-checks.mjs';
 import { requireOrg } from '../lib/ads-auth.mjs';
 import { v1Suggestions } from '../lib/ads-http.mjs';
 import { collectPopularity, volumeTerms } from '../lib/aso-volume.mjs';
@@ -590,7 +591,11 @@ async function audit({ flags }) {
 	const kw = await asc(['metadata', 'keywords', 'audit', '--app', appId, '--version', version], {
 		fallback: null,
 	}).catch(() => null);
-	const kwRows = rowsOf(kw, { allowSingle: false });
+	// The audit answers the shape `asc validate` does — findings under `checks`,
+	// not under any of the list keys rowsOf knows — so it is read with the same
+	// reader. Read as a list envelope it came back empty, and a version with 25
+	// real findings audited as "no findings".
+	const kwRows = validationItems(kw);
 	if (!kw) report.skip('asc keyword audit', `no result for version ${version}`);
 	else if (!kwRows.length) report.ok('asc keyword audit', 'no findings');
 	else for (const f of auditFindings(kwRows)) report[f.level](f.name, f.detail);
