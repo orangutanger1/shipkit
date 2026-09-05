@@ -127,7 +127,11 @@ export async function collectReview(ctx) {
 		current: dash?.appstore?.state ?? versions[0]?.appStoreState ?? null,
 		currentVersion: dash?.appstore?.version ?? versions[0]?.versionString ?? null,
 		submissionInFlight: dash?.submission?.inFlight ?? null,
-		blockingIssues: dash?.submission?.blockingIssues ?? [],
+		// `asc status` reports what is stopping the release under summary.blockers;
+		// submission.blockingIssues is the submission's own list and is empty until
+		// one is in flight. Reading only the second is why a live app whose summary
+		// said "No builds found for this app" printed no blocker at all.
+		blockingIssues: [...new Set([...(dash?.summary?.blockers ?? []), ...(dash?.submission?.blockingIssues ?? [])])],
 		reviewState: dash?.review?.state ?? null,
 		reviewSubmitted: dash?.review?.submittedDate ?? null,
 		phasedRelease: dash?.phasedRelease?.configured ?? null,

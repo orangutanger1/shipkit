@@ -247,6 +247,37 @@ test('collectReview defaults an empty asc response to no versions', async () => 
 	});
 });
 
+test('collectReview surfaces the blockers asc reports in its summary', async () => {
+	// What `asc status` actually answers for an app that cannot be submitted:
+	// the reason is in summary.blockers, and submission.blockingIssues is an
+	// empty list until a submission is in flight. Reading only the second meant
+	// `ship status` printed no blocker for an app whose next action was one.
+	await withStub({}, async ({ collectReview }) => {
+		const d = await collectReview({
+			appId: 'a1',
+			dash: async () => ({
+				summary: { health: 'red', nextAction: 'Resolve blocker: No builds found for this app', blockers: ['No builds found for this app'] },
+				submission: { inFlight: false, blockingIssues: [] },
+				appstore: { state: 'PREPARE_FOR_SUBMISSION', version: '1.0' },
+			}),
+		});
+		assert.deepEqual(d.blockingIssues, ['No builds found for this app']);
+	});
+});
+
+test('collectReview reports each blocker once when asc lists it in both places', async () => {
+	await withStub({}, async ({ collectReview }) => {
+		const d = await collectReview({
+			appId: 'a1',
+			dash: async () => ({
+				summary: { blockers: ['Age rating is incomplete'] },
+				submission: { blockingIssues: ['Age rating is incomplete', 'Screenshots are missing'] },
+			}),
+		});
+		assert.deepEqual(d.blockingIssues, ['Age rating is incomplete', 'Screenshots are missing']);
+	});
+});
+
 test('renderReview colours states and reports blockers, submission, and phased release', async () => {
 	await withStub({}, async ({ renderReview }) => {
 		const { output } = captureStdout(() =>
