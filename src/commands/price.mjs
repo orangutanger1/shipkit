@@ -40,8 +40,8 @@ import {
 	ladderOfferings,
 	ladderSubscriptions,
 	listSubscriptions,
+	livePrices,
 	planFileOf,
-	priceMap,
 	readPlanFile,
 	requireAsc,
 	resolveSubscription,
@@ -184,9 +184,9 @@ async function show({ flags }) {
 	await requireAsc(['pricing', 'current']);
 	await requireAsc(['pricing', 'schedule', 'view']);
 
-	const appPrices = priceMap(
-		await asc(['pricing', 'current', '--app', appId, '--all-territories'], { fallback: null }),
-	);
+	const { prices: appPrices, why: appPricesWhy } = await livePrices([
+		'pricing', 'current', '--app', appId, '--all-territories',
+	]);
 	// `fallback: null` answers null for every failure the read can survive, so
 	// this is a payload or null — never undefined.
 	const schedule = /** @type {import('../exec.mjs').AscPayload|null} */ (
@@ -207,7 +207,7 @@ async function show({ flags }) {
 	heading(`Pricing · ${cfg.name} (${appId})`);
 	if (subscription) info(`subscription ${subscription.productId ?? subscription.id}${subscription.name ? ` — ${subscription.name}` : ''}`);
 	printSchedule(schedule);
-	printLivePrices(live);
+	printLivePrices(live, live === appPrices ? appPricesWhy : null);
 	process.stdout.write('\n');
 	printPlanVsLive(cfg, planDoc, diff);
 	return 0;
@@ -268,10 +268,12 @@ function printSchedule(schedule) {
 	} else note('no app price schedule (a free app has none)');
 }
 
-/** @param {Map<string, PriceRow>} live @returns {void} */
-function printLivePrices(live) {
+/** @param {Map<string, PriceRow>} live @param {string|null} why @returns {void} */
+function printLivePrices(live, why) {
 	if (!live.size) {
-		note('no live prices readable for this target');
+		// Naming asc's own refusal is the difference between "this app is not
+		// priced yet" and "this read failed"; both used to print the first.
+		note(why ? `could not read live prices — ${why}` : 'no live prices readable for this target');
 		return;
 	}
 	const shown = [...live.values()].sort((a, b) => a.territory.localeCompare(b.territory));
@@ -398,9 +400,12 @@ async function applyAppPrice({ appId, planDoc, flags, maxDelta, force, startDate
 			hint: `plan covers: ${planDoc.rows.map((r) => r.territory).join(' ')}`,
 		});
 
-	const live = priceMap(
-		await asc(['pricing', 'current', '--app', appId, '--territory', baseTerritory], { fallback: null }),
-	);
+	const { prices: live, why } = await livePrices(['pricing', 'current', '--app', appId, '--territory', baseTerritory]);
+	// An unreadable live price is not the same as no live price, and the
+	// --max-delta guard cannot fire against a price it never read. Say so: on a
+	// never-priced app this is expected, and on any other it is the warning
+	// before an unguarded move.
+	if (why) warn(`live ${baseTerritory} price unread — ${why}; --max-delta cannot check this move`);
 	const diff = reconcilePrices([row], live, { maxDelta, force });
 	if (diff.blocked.length) {
 		const b = diff.blocked[0];

@@ -49,6 +49,19 @@ async function price(args, { flags = {}, dir, fetch = async () => json({ items: 
 const priceRepo = (files = {}, config = {}) => repo({ config: { ...CONFIG, ...config }, files, prefix: 'ship-price-' });
 const readJson = (dir, rel) => readFile(join(dir, rel), 'utf8').then(JSON.parse);
 
+test('show names asc\'s refusal instead of calling an unreadable price no price', async () => {
+	// An app whose prices were never set does not answer an empty list: asc exits
+	// non-zero with Apple's own "There is no resource of type 'null'" — captured
+	// from a live app record where availability had not been configured. Swallowed,
+	// that read identically to a healthy app with nothing priced yet.
+	const dir = await priceRepo();
+	ascOk({ extra: [['pricing current', { code: 4, err: "Error: pricing current: fetch manual prices: The specified resource does not exist: There is no resource of type 'null' with id '111'" }]] });
+	const { code, out } = await price(['show'], { dir, flags: { 'app-price': true } });
+	assert.equal(code, 0, 'show is a read: a target it cannot see never fails the command');
+	assert.match(out, /could not read live prices/);
+	assert.match(out, /no resource of type 'null'/);
+});
+
 test('plan derives a territory table offline and writes both artifacts', async () => {
 	const dir = await priceRepo();
 	const { code, out } = await price(['plan'], { dir });
@@ -177,6 +190,22 @@ test('apply --app-price creates one schedule and says the rest was left to Apple
 	assert.match(out, /were NOT applied/);
 	const { out: raw } = await price(['apply'], { dir, flags: { 'app-price': true, 'max-delta': 100, json: true } });
 	assert.deepEqual(JSON.parse(raw).equalizedByApple, ['DE']);
+});
+
+test('apply --app-price warns that --max-delta cannot check a price it could not read', async () => {
+	// The guard compares against the live price. When asc refuses the read — as it
+	// does on an app that has never been priced — there is nothing to compare
+	// against and the move goes through as a first price. That is the right
+	// outcome, but it has to be said out loud rather than looking like a checked
+	// move.
+	const dir = await priceRepo();
+	ascOk();
+	await price(['plan'], { dir, flags: { territories: 'US,DE' } });
+	ascOk({ extra: [['pricing current', { code: 4, err: "Error: There is no resource of type 'null' with id '111'" }]] });
+	const { code, out } = await price(['apply'], { dir, flags: { 'app-price': true, 'max-delta': 100 } });
+	assert.equal(code, 0);
+	assert.match(out, /live US price unread/);
+	assert.match(out, /--max-delta cannot check this move/);
 });
 
 test('apply --app-price refuses an over-delta move and a base territory the plan lacks', async () => {

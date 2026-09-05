@@ -10,6 +10,7 @@ import { ShipError } from '../log.mjs';
 import { ASC, asc, ascMutate as execAscMutate, run as exec, which } from '../exec.mjs';
 import { num, round2 } from './fmt.mjs';
 import { rowsOf } from './asc-report.mjs';
+import { classifyAsc } from './preflight-checks.mjs';
 import { MIN_PROCEEDS_USD, normaliseTerritory, trialDaysOf } from './pricing.mjs';
 import { apiKey, listOfferings, resolveProject } from './revenuecat.mjs';
 import { strOrNull } from './util.mjs';
@@ -163,6 +164,27 @@ export const priceMap = (payload) => {
 	}
 	return map;
 };
+
+/**
+ * Live app prices, and why there are none when there are none.
+ *
+ * `asc pricing current` does not answer an empty list for an app whose prices
+ * were never set: it exits non-zero with "There is no resource of type 'null'
+ * with id <app>" — verified against a fresh app record, where availability has
+ * not been configured yet. Read through `asc(…, {fallback: null})` that failure
+ * became an empty map, printed as "no live prices readable for this target",
+ * which is also what a healthy app with no prices would print. The two need
+ * different actions, so the refusal is carried instead of dropped.
+ *
+ * @param {string[]} args
+ * @returns {Promise<{prices: Map<string, PriceRow>, why: string|null}>}
+ */
+export async function livePrices(args) {
+	const probe = classifyAsc(await exec(ASC, [...args, '--output', 'json'], { allowFail: true }));
+	if (probe.state === 'ok' || probe.state === 'empty')
+		return { prices: priceMap(probe.payload), why: null };
+	return { prices: new Map(), why: probe.detail || `asc ${args.slice(0, 2).join(' ')} could not answer` };
+}
 
 /**
  * Subscriptions in the app, flattened to the fields the readers below need.
