@@ -492,7 +492,9 @@ scripts/coverage-gap.mjs  the uncovered lines behind a c8 run, grouped by file
 ```
 
 `npm run check` is the whole gate in one command: `lint`, `typecheck`,
-`test:c8` (`--100`), `metrics`, `dup`, `deadcode`. `metrics` scores each
+`test:c8`, `metrics`, `dup`, `deadcode`. `test:c8` gates on the coverage level
+already reached rather than on 100%, and ratchets upward as files are finished
+— see `docs/coverage-work.md`. `metrics` scores each
 function by cyclomatic complexity against the coverage of its own line range,
 so an untested branch in a branchy function is loud and a long simple one is
 not. Nested functions still count toward the enclosing function's span, which

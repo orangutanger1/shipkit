@@ -19,13 +19,16 @@ async function repoWith(files) {
 	return d;
 }
 
-test('a null section in the user JSON blanks it; only a missing file keeps the defaults', () => {
-	// The null check is on the merge's argument, not on each value: a top-level
-	// `asc: null` really does erase the section, while a config object that is
-	// itself null leaves the defaults standing (and then fails for want of a name).
+test('a null section reads as unspecified, and the defaults under it survive', () => {
 	const cfg = normalise({ ...MINIMAL, asc: null }, '/repo/ship.config.json');
-	assert.equal(cfg.asc, null);
+	assert.equal(cfg.asc.primaryLocale, 'en-US');
+	assert.equal(cfg.asc.platform, 'IOS');
 	assert.throws(() => normalise(/** @type {never} */ (null), '/repo/ship.config.json'), /"name" is required/);
+});
+
+test('a null for a key the defaults do not have is kept as the null it is', () => {
+	const cfg = normalise({ ...MINIMAL, version: null }, '/repo/ship.config.json');
+	assert.equal(cfg.version, null);
 });
 
 test('a user array replaces the default array outright instead of merging into it', () => {

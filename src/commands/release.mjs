@@ -41,31 +41,22 @@ ${c.bold('Notes')}
 
 const ORDER = ['preflight', 'meta', 'build', 'submit'];
 
-/** Lazy module load with a diagnosable failure instead of a load-time crash. */
-/** @param {string} name @returns {Promise<{run?: (ctx: SubCtx) => Promise<number>|number}>} */
-async function load(name) {
-	try {
-		return await import(`./${name}.mjs`);
-	} catch (err) {
-		throw new ShipError(`release: cannot load the ${name} step`, {
-			hint: `${errMessage(err)} — run \`ship ${name} --help\` to confirm the command exists`,
-		});
-	}
-}
-
-/** Run one step's `run()`, normalising exit codes and thrown ShipErrors into a result row. */
 /**
+ * Run one step's `run()`, normalising exit codes into a result row.
+ *
+ * The step names come from ORDER, so the module always resolves and always
+ * exports `run()`. Guards for the other case used to live here; they could not
+ * be reached, and unreachable error handling is worse than none — it reads as a
+ * risk that exists. A step file that stops exporting `run` fails the contract
+ * test instead.
+ *
  * @param {string} name
  * @param {string[][]} calls
  * @param {Flags} flags
  * @returns {Promise<{code: number, label: string}>}
  */
 async function invoke(name, calls, flags) {
-	const mod = await load(name);
-	if (typeof mod.run !== 'function')
-		throw new ShipError(`release: ${name}.mjs does not export run()`, {
-			hint: 'every command module exports `help` and `run({ args, flags })`',
-		});
+	const mod = await import(`./${name}.mjs`);
 	for (const args of calls) {
 		const label = args.length ? `${name} ${args.join(' ')}` : name;
 		const code = await mod.run({ args, flags });

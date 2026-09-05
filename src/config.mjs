@@ -148,6 +148,11 @@ function deepMerge(base, over) {
 		if (v !== undefined) out[k] = v;
 	}
 	for (const [k, v] of Object.entries(over)) {
+		// `"asc": null` is a section the user did not fill in, not an instruction to
+		// delete one: JSON has no way to say "absent" inside an object a formatter
+		// or a template already wrote. Nulling out a section used to erase the
+		// defaults under it and leave commands reading fields off null.
+		if (v === null && k in out) continue;
 		const slot = out[k];
 		out[k] =
 			slot !== null && typeof slot === 'object' && !Array.isArray(slot) && v !== null && typeof v === 'object' && !Array.isArray(v)
