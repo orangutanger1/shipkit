@@ -1,0 +1,115 @@
+{
+	"versionLocalizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
+	"sets": [
+		{
+			"set": {
+				"type": "appScreenshotSets",
+				"id": "97f1d5f9-a9be-48f6-8bdf-94fccd84f779",
+				"attributes": {
+					"screenshotDisplayType": "APP_IPHONE_65"
+				},
+				"relationships": {
+					"appScreenshots": {
+						"links": {
+							"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779/relationships/appScreenshots",
+							"related": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779/appScreenshots"
+						}
+					}
+				},
+				"links": {
+					"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779"
+				}
+			},
+			"screenshots": [
+				{
+					"type": "appScreenshots",
+					"id": "27fee332-1a62-4bf1-811c-9813bdca9a2f",
+					"attributes": {
+						"fileSize": 13556,
+						"fileName": "01.png",
+						"sourceFileChecksum": "b26e5d7d90fb185b25f4d270bfabb5a0",
+						"imageAsset": {
+							"templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/REDACTED/01.png/{w}x{h}bb.{f}",
+							"width": 1242,
+							"height": 2688
+						},
+						"assetToken": "PurpleSource221/v4/REDACTED/01.png",
+						"assetType": "SortedD33ScreenShot",
+						"assetDeliveryState": {
+							"state": "COMPLETE"
+						}
+					},
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/27fee332-1a62-4bf1-811c-9813bdca9a2f"
+					}
+				},
+				{
+					"type": "appScreenshots",
+					"id": "fc289c8f-2ba0-462a-8b9f-7edd32854f00",
+					"attributes": {
+						"fileSize": 13556,
+						"fileName": "02.png",
+						"sourceFileChecksum": "d82aac21248fddb66c4177cc86a6d68d",
+						"imageAsset": {
+							"templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/REDACTED/02.png/{w}x{h}bb.{f}",
+							"width": 1242,
+							"height": 2688
+						},
+						"assetToken": "PurpleSource211/v4/REDACTED/02.png",
+						"assetType": "SortedD33ScreenShot",
+						"assetDeliveryState": {
+							"state": "COMPLETE"
+						}
+					},
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/fc289c8f-2ba0-462a-8b9f-7edd32854f00"
+					}
+				},
+				{
+					"type": "appScreenshots",
+					"id": "ce9c7fd4-24fd-474e-8469-9d4b9563a105",
+					"attributes": {
+						"fileSize": 13556,
+						"fileName": "03.png",
+						"sourceFileChecksum": "771889283336f13615cfe5bdfb5b445a",
+						"imageAsset": {
+							"templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/REDACTED/03.png/{w}x{h}bb.{f}",
+							"width": 1242,
+							"height": 2688
+						},
+						"assetToken": "PurpleSource211/v4/REDACTED/03.png",
+						"assetType": "SortedD33ScreenShot",
+						"assetDeliveryState": {
+							"state": "COMPLETE"
+						}
+					},
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/ce9c7fd4-24fd-474e-8469-9d4b9563a105"
+					}
+				},
+				{
+					"type": "appScreenshots",
+					"id": "7f8d6367-0797-4aa3-855a-803136921b48",
+					"attributes": {
+						"fileSize": 14343,
+						"fileName": "04-other-size.png",
+						"sourceFileChecksum": "c2b1b2ab6083828e3ba21149d124212a",
+						"imageAsset": {
+							"templateUrl": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/REDACTED/04-other-size.png/{w}x{h}bb.{f}",
+							"width": 1284,
+							"height": 2778
+						},
+						"assetToken": "PurpleSource221/v4/REDACTED/04-other-size.png",
+						"assetType": "SortedD33ScreenShot",
+						"assetDeliveryState": {
+							"state": "COMPLETE"
+						}
+					},
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/7f8d6367-0797-4aa3-855a-803136921b48"
+					}
+				}
+			]
+		}
+	]
+}

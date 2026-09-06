@@ -5,6 +5,7 @@
 // and trimmed — the one thing the stand-in cannot do is rasterise glyph
 // outlines, so a caption becomes the box its glyph rectangles cover.
 import assert from 'node:assert/strict';
+import { liveAsc } from './fixtures/live.mjs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -227,6 +228,20 @@ test('upload refuses to append past Apple\'s cap', async () => {
 	const dir = await shotsRepo();
 	for (let i = 0; i < 3; i++) await png(dir, `store/screenshots/en-US/IPHONE_65/${i}.png`, 1242, 2688);
 	await assert.rejects(() => shots(['upload'], { dir, flags: { locale: 'en-US' } }), /refusing to append/);
+});
+
+// The real answer to a set that already holds screenshots, captured after a live
+// upload: four in one APP_IPHONE_65 set, one of them at 1284x2778 while the rest
+// are 1242x2688 — Apple accepted the mixed set and reported all four COMPLETE.
+// The append arithmetic has to read that payload, not a tidied version of it.
+test('the cap counts what App Store Connect really reports as attached', async () => {
+	ascOk([['screenshots list', { out: liveAsc('screenshots-list') }]]);
+	const dir = await shotsRepo();
+	for (let i = 0; i < 7; i++) await png(dir, `store/screenshots/en-US/IPHONE_65/${i}.png`, 1242, 2688);
+	await assert.rejects(() => shots(['upload'], { dir, flags: { locale: 'en-US' } }), (err) => {
+		assert.match(err.hint, /4 attached \+ 7 local = 11, Apple accepts 10/);
+		return true;
+	});
 });
 
 test('an upload asc rejected exits non-zero rather than reading as a success', async () => {

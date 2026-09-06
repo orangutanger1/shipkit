@@ -178,6 +178,12 @@ async function remoteSets(appId, version, locale) {
  * generations of the same frame is a listing nobody proofread. `--replace`
  * clears first, so it is exempt from both.
  *
+ * Apple itself does not police the second one. Verified live: a set already
+ * holding three 1242x2688 screenshots took a 1284x2778 one for the same display
+ * type without complaint, and all four came back COMPLETE. So refusing a mixed
+ * set is this tool's judgement about what a reviewer will see, not a rule the
+ * API enforces — which is why `--force` exists rather than a hard stop.
+ *
  * The cap arithmetic is deliberately pessimistic: identical bytes really are
  * skipped, but nothing here knows the remote checksums, and guessing low turns
  * a caught error into a rejection.
