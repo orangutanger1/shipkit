@@ -2,7 +2,7 @@
 	"name": "shipkit",
 	"version": "1.0.0",
 	"private": true,
-	"description": "One pipeline for shipping iOS apps: research → build → ship → grow",
+	"description": "One pipeline for shipping iOS apps: research \u2192 build \u2192 ship \u2192 grow",
 	"type": "module",
 	"bin": {
 		"ship": "./bin/ship"
@@ -28,6 +28,8 @@
 		"coverage:gap": "node scripts/coverage-gap.mjs",
 		"dup": "jscpd src bin",
 		"deadcode": "knip",
+		"contract": "node scripts/contract-check.mjs",
+		"recapture": "node scripts/recapture-live.mjs",
 		"mutation": "stryker run",
 		"check": "npm run lint && npm run typecheck && npm run test:c8 && npm run metrics && npm run dup && npm run deadcode"
 	},
