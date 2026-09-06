@@ -1,6 +1,6 @@
 {
-	"appId": "7096769842",
-	"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+	"appId": "5033285499",
+	"versionId": "b37d2e7b-38ff-4a61-8c3e-2f4f469457a8",
 	"versionString": "1.0",
 	"summary": {
 		"errors": 0,
@@ -11,8 +11,8 @@
 	"locales": [
 		{
 			"locale": "en-US",
-			"versionLocalizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
-			"appInfoLocalizationId": "c1ab14e8-d517-42f1-8d99-2d023764c77c",
+			"versionLocalizationId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6",
+			"appInfoLocalizationId": "e73562ef-0286-4ec5-8479-2187f9574424",
 			"keywordCount": 0,
 			"usedBytes": 0,
 			"remainingBytes": 100,

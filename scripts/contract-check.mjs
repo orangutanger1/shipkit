@@ -6,14 +6,15 @@
 // RevenueCat having changed something under us. Run it on a schedule, and read
 // a failure as news rather than as a regression.
 //
-//   node scripts/contract-check.mjs [--app 7096769842] [--version 1.0]
-//                                    [--analytics-app 8142406351]
+//   node scripts/contract-check.mjs [--app 3981227441] [--version 1.0]
+//                                    [--analytics-app 5633347334]
 //
-// `--app` has to be the app the fixtures were captured from, because the field
-// diff cannot tell "Apple stopped sending this" from "this app has no keywords
-// to report a byte count for". Pointing it elsewhere is refused. The analytics
-// half takes its own app, since it needs one that actually has a report request
-// and the fixture app has none.
+// `--app` (or SHIP_CONTRACT_APP) has to be the app the fixtures were captured
+// from, because the field diff cannot tell "Apple stopped sending this" from
+// "this app has no keywords to report a byte count for". The committed fixtures
+// carry a placeholder id, so the real one is supplied here and never stored.
+// The analytics half takes its own app: it needs one that actually has a report
+// request, and the fixture app has none.
 //
 // What it checks, in the order the damage is quietest:
 //
@@ -39,9 +40,15 @@ const flag = (name, fallback) => {
 	const i = process.argv.indexOf(`--${name}`);
 	return i === -1 ? fallback : process.argv[i + 1];
 };
-const APP = flag('app', '7096769842');
+// The fixtures carry a placeholder app id — they are committed to a public repo,
+// so the real one lives in the operator's environment, never here.
+const APP = flag('app', process.env.SHIP_CONTRACT_APP ?? '');
 const ANALYTICS_APP = flag('analytics-app', APP);
 const VERSION = flag('version', '1.0');
+if (!APP)
+	throw new Error(
+		'no app id: pass --app <id> or set SHIP_CONTRACT_APP. It has to be the app the fixtures were captured from — a field missing from another app\'s data is not a contract change, and this check cannot tell the difference.',
+	);
 const FIXTURES = new URL('../test/fixtures/live/asc/', import.meta.url);
 const INDEX = new URL('../test/fixtures/live/index.json', import.meta.url);
 
@@ -90,12 +97,15 @@ async function ascJSON(args) {
 }
 
 const index = JSON.parse(await readFile(INDEX, 'utf8'));
-if (APP !== index.app.appId)
-	throw new Error(
-		`--app ${APP} is not the app these fixtures were captured from (${index.app.appId}). A field missing from another app's data is not a contract change, and this check cannot tell the difference. Use --analytics-app to point the analytics half elsewhere.`,
-	);
 /** @type {Record<string, string>} */
 const commands = index.asc.files;
+
+// The fixtures name a placeholder bundle id too, and `apps list --bundle-id`
+// filters on it — pointed at the placeholder it matches nothing, and every field
+// reads as missing. Ask the app itself rather than making the operator pass it.
+const identity = await ascJSON(['apps', 'view', '--id', APP]);
+const realBundle = /** @type {any} */ (identity.payload)?.data?.attributes?.bundleId;
+if (!realBundle) throw new Error(`could not read app ${APP}: ${identity.error ?? 'no bundle id in the response'}`);
 
 /** @type {string[]} */
 const failures = [];
@@ -111,7 +121,7 @@ for (const file of (await readdir(FIXTURES)).filter((f) => f.endsWith('.json')).
 		continue;
 	}
 	const args = command.replace(/^asc /, '').replace(/ --output json.*$/, '').split(' ')
-		.map((a) => (a === '7096769842' ? APP : a === '1.0' ? VERSION : a));
+		.map((a) => (a === index.app.appId ? APP : a === index.app.bundleId ? realBundle : a === '1.0' ? VERSION : a));
 	const { payload, error } = await ascJSON(args);
 	if (error) {
 		failures.push(`${slug}: ${error}`);

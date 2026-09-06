@@ -1,8 +1,8 @@
 {
-	"appId": "7096769842",
-	"appInfoId": "652de49c-3217-4242-89ea-68278b6e8cfe",
+	"appId": "5033285499",
+	"appInfoId": "188dcc04-e11f-4a52-8b7c-ca3fce0efead",
 	"version": "1.0",
-	"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+	"versionId": "b37d2e7b-38ff-4a61-8c3e-2f4f469457a8",
 	"dir": "/tmp/repo/store",
 	"dryRun": false,
 	"includes": [
@@ -35,7 +35,7 @@
 			"version": "1.0",
 			"action": "update",
 			"status": "failed",
-			"localizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
+			"localizationId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6",
 			"error": "The request cannot be fulfilled because of the state of another resource.: Attribute 'whatsNew' cannot be edited at this time",
 			"desiredFields": {
 				"description": "Shipkit Smoke 01 exists so that the shipkit CLI can run its write paths against a real App Store Connect record without touching an app anyone depends on. It is never submitted for review and never released. Everything in this listing is placeholder text captured for testing purposes.",

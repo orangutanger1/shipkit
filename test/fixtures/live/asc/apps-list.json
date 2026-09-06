@@ -2,7 +2,7 @@
 	"data": [
 		{
 			"type": "apps",
-			"id": "7096769842",
+			"id": "5033285499",
 			"attributes": {
 				"name": "Shipkit Smoke 01",
 				"bundleId": "com.example.smoke",
@@ -13,250 +13,250 @@
 			"relationships": {
 				"accessibilityDeclarations": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/accessibilityDeclarations",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/accessibilityDeclarations"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/accessibilityDeclarations",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/accessibilityDeclarations"
 					}
 				},
 				"ciProduct": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/ciProduct",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/ciProduct"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/ciProduct",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/ciProduct"
 					}
 				},
 				"betaTesters": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaTesters"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaTesters"
 					}
 				},
 				"betaGroups": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaGroups",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaGroups"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaGroups",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaGroups"
 					}
 				},
 				"appStoreVersions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appStoreVersions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appStoreVersions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appStoreVersions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appStoreVersions"
 					}
 				},
 				"appTags": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appTags",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appTags"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appTags",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appTags"
 					}
 				},
 				"preReleaseVersions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/preReleaseVersions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/preReleaseVersions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/preReleaseVersions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/preReleaseVersions"
 					}
 				},
 				"betaAppLocalizations": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaAppLocalizations",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaAppLocalizations"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaAppLocalizations",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaAppLocalizations"
 					}
 				},
 				"builds": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/builds",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/builds"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/builds",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/builds"
 					}
 				},
 				"betaLicenseAgreement": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaLicenseAgreement",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaLicenseAgreement"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaLicenseAgreement",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaLicenseAgreement"
 					}
 				},
 				"betaAppReviewDetail": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaAppReviewDetail",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaAppReviewDetail"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaAppReviewDetail",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaAppReviewDetail"
 					}
 				},
 				"appInfos": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appInfos",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appInfos"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appInfos",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appInfos"
 					}
 				},
 				"appClips": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appClips",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appClips"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appClips",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appClips"
 					}
 				},
 				"appPricePoints": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appPricePoints",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appPricePoints"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appPricePoints",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appPricePoints"
 					}
 				},
 				"endUserLicenseAgreement": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/endUserLicenseAgreement",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/endUserLicenseAgreement"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/endUserLicenseAgreement",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/endUserLicenseAgreement"
 					}
 				},
 				"appPriceSchedule": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appPriceSchedule",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appPriceSchedule"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appPriceSchedule",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appPriceSchedule"
 					}
 				},
 				"appAvailabilityV2": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appAvailabilityV2",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appAvailabilityV2"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appAvailabilityV2",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appAvailabilityV2"
 					}
 				},
 				"inAppPurchases": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/inAppPurchases",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/inAppPurchases"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/inAppPurchases",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/inAppPurchases"
 					}
 				},
 				"subscriptionGroups": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/subscriptionGroups",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/subscriptionGroups"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/subscriptionGroups",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/subscriptionGroups"
 					}
 				},
 				"gameCenterEnabledVersions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/gameCenterEnabledVersions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/gameCenterEnabledVersions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/gameCenterEnabledVersions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/gameCenterEnabledVersions"
 					}
 				},
 				"perfPowerMetrics": {
 					"links": {
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/perfPowerMetrics"
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/perfPowerMetrics"
 					}
 				},
 				"appCustomProductPages": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appCustomProductPages",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appCustomProductPages"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appCustomProductPages",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appCustomProductPages"
 					}
 				},
 				"inAppPurchasesV2": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/inAppPurchasesV2",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/inAppPurchasesV2"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/inAppPurchasesV2",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/inAppPurchasesV2"
 					}
 				},
 				"promotedPurchases": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/promotedPurchases",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/promotedPurchases"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/promotedPurchases",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/promotedPurchases"
 					}
 				},
 				"appEvents": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appEvents",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appEvents"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appEvents",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appEvents"
 					}
 				},
 				"reviewSubmissions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/reviewSubmissions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/reviewSubmissions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/reviewSubmissions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/reviewSubmissions"
 					}
 				},
 				"subscriptionGracePeriod": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/subscriptionGracePeriod",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/subscriptionGracePeriod"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/subscriptionGracePeriod",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/subscriptionGracePeriod"
 					}
 				},
 				"customerReviews": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/customerReviews",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/customerReviews"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/customerReviews",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/customerReviews"
 					}
 				},
 				"customerReviewSummarizations": {
 					"links": {
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/customerReviewSummarizations"
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/customerReviewSummarizations"
 					}
 				},
 				"gameCenterDetail": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/gameCenterDetail",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/gameCenterDetail"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/gameCenterDetail",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/gameCenterDetail"
 					}
 				},
 				"appStoreVersionExperimentsV2": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/appStoreVersionExperimentsV2",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appStoreVersionExperimentsV2"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/appStoreVersionExperimentsV2",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appStoreVersionExperimentsV2"
 					}
 				},
 				"alternativeDistributionKey": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/alternativeDistributionKey",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/alternativeDistributionKey"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/alternativeDistributionKey",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/alternativeDistributionKey"
 					}
 				},
 				"analyticsReportRequests": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/analyticsReportRequests",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/analyticsReportRequests"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/analyticsReportRequests",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/analyticsReportRequests"
 					}
 				},
 				"marketplaceSearchDetail": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/marketplaceSearchDetail",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/marketplaceSearchDetail"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/marketplaceSearchDetail",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/marketplaceSearchDetail"
 					}
 				},
 				"buildUploads": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/buildUploads",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/buildUploads"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/buildUploads",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/buildUploads"
 					}
 				},
 				"backgroundAssets": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/backgroundAssets",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/backgroundAssets"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/backgroundAssets",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/backgroundAssets"
 					}
 				},
 				"betaFeedbackScreenshotSubmissions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaFeedbackScreenshotSubmissions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaFeedbackScreenshotSubmissions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaFeedbackScreenshotSubmissions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaFeedbackScreenshotSubmissions"
 					}
 				},
 				"betaFeedbackCrashSubmissions": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/betaFeedbackCrashSubmissions",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaFeedbackCrashSubmissions"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/betaFeedbackCrashSubmissions",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/betaFeedbackCrashSubmissions"
 					}
 				},
 				"searchKeywords": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/searchKeywords",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/searchKeywords"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/searchKeywords",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/searchKeywords"
 					}
 				},
 				"webhooks": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/webhooks",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/webhooks"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/webhooks",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/webhooks"
 					}
 				},
 				"androidToIosAppMappingDetails": {
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/relationships/androidToIosAppMappingDetails",
-						"related": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/androidToIosAppMappingDetails"
+						"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/relationships/androidToIosAppMappingDetails",
+						"related": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/androidToIosAppMappingDetails"
 					}
 				}
 			},
 			"links": {
-				"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842"
+				"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499"
 			}
 		}
 	],

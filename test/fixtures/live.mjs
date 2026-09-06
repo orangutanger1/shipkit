@@ -31,10 +31,10 @@ export const liveRc = (slug) => structuredClone(load(`revenuecat/${slug}.json`))
 
 /** The app the ASC captures were taken against. */
 export const LIVE_APP = {
-	appId: '7096769842',
+	appId: '5033285499',
 	bundleId: 'com.example.smoke',
 	version: '1.0',
-	versionId: 'e642fe6f-e3f3-4fc5-8928-133b674637d1',
-	localizationId: '78ae834d-eb59-41f6-81a4-8616f8e43b9c',
-	adsOrgId: '96319436',
+	versionId: 'b37d2e7b-38ff-4a61-8c3e-2f4f469457a8',
+	localizationId: '41d35ccf-00e4-47b7-8195-96cca2bd03b6',
+	adsOrgId: '35984979',
 };

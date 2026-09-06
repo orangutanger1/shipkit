@@ -1,6 +1,6 @@
 {
 	"app": {
-		"id": "7096769842",
+		"id": "5033285499",
 		"bundleId": "com.example.smoke",
 		"name": "Shipkit Smoke 01"
 	},
@@ -14,7 +14,7 @@
 	},
 	"builds": {},
 	"appstore": {
-		"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+		"versionId": "b37d2e7b-38ff-4a61-8c3e-2f4f469457a8",
 		"version": "1.0",
 		"state": "PREPARE_FOR_SUBMISSION",
 		"platform": "IOS",

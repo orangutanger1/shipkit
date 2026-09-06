@@ -6,13 +6,14 @@
 // is Apple changing the contract under us, which is the one thing a stubbed
 // suite can never tell you.
 //
-//   node scripts/recapture-live.mjs [--app 7096769842] [--version 1.0]
+//   node scripts/recapture-live.mjs [--app 3981227441] [--version 1.0]
 //
 // The app has to be one whose whole state is disposable — these payloads land
 // in git. Shipkit Smoke 01 is that app: it exists to be the empty-state fixture.
 import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { redactPayload } from './lib/redact.mjs';
 
 const run = promisify(execFile);
 /** @param {string} name @param {string} fallback @returns {string} */
@@ -20,7 +21,7 @@ const flag = (name, fallback) => {
 	const i = process.argv.indexOf(`--${name}`);
 	return i === -1 ? fallback : process.argv[i + 1];
 };
-const APP = flag('app', '7096769842');
+const APP = flag('app', '3981227441');
 const VERSION = flag('version', '1.0');
 const BUNDLE = flag('bundle-id', 'com.example.smoke');
 const OUT = new URL('../test/fixtures/live/asc/', import.meta.url);
@@ -51,6 +52,10 @@ const COMMANDS = {
 };
 
 /** Credential identifiers are not contract shape, and these files are committed.
+ *
+ * The account's own identifiers — app ids, the Apple Ads org, RevenueCat object
+ * ids, other apps' names — go through scripts/lib/redact.mjs on top of this, so
+ * a re-capture cannot put the real ones back into a public repository.
  * @param {string} slug @param {any} payload @returns {any} */
 const redact = (slug, payload) => {
 	if (slug === 'auth-status') {
@@ -63,7 +68,7 @@ const redact = (slug, payload) => {
 	if (slug === 'ads-auth-status')
 		for (const c of payload.credentials ?? [])
 			for (const k of ['client_id', 'team_id', 'key_id']) if (k in c) c[k] = `REDACTED_${k.toUpperCase()}`;
-	return payload;
+	return redactPayload(payload);
 };
 
 await mkdir(OUT, { recursive: true });

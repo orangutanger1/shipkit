@@ -198,7 +198,7 @@ test('archived products are counted apart from the ones that can still be sold',
 		apps: liveRc('apps').items,
 		offerings: liveRc('offerings').items,
 		packages: [{ id: 'pk1' }],
-		products: [...liveRc('products').items, { id: 'p_old', app_id: 'appf9ec2a7a16', state: 'inactive' }],
+		products: [...liveRc('products').items, { id: 'p_old', app_id: 'app230cd29032', state: 'inactive' }],
 	});
 	const { auditProject } = await freshRcKeyed();
 	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.6f32673f', revenuecat: {} }, PROJECT));

@@ -1,25 +1,25 @@
 {
-	"requestId": "48bce10c-fe09-43d8-86a6-ca74330d906a",
+	"requestId": "5e574bed-1711-49bc-82ed-1d293226a42c",
 	"data": [
 		{
-			"id": "r3-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r3-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Downloads Standard",
 			"category": "COMMERCE",
 			"instances": [
 				{
-					"id": "099cc8be-6abc-48c4-8edc-1e37334664d1",
+					"id": "ec860509-7723-44bd-82eb-b6a2e384cb51",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "de40fe8b-af20-46b6-8bad-ae8510751441",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/aa_downloads/daily/ongoing/60158589/1787911977001/2r93o51frui8m.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "d5f0f86a-c0b0-47bf-83f0-fb4e4e88494e",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/aa_downloads/daily/ongoing/08113185/1787911977001/2r93o51frui8m.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "34e960cd71c3cb7d066367378bb5fabc",
 							"sizeInBytes": 252
 						},
 						{
-							"id": "86ca1820-dadd-4e2e-8d80-ada582b1c566",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/aa_downloads/daily/ongoing/60158589/1787911977001/2r93o55frui8m.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "8d8d7a4e-ffd9-4848-8bfa-ae6c727c4972",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/aa_downloads/daily/ongoing/08113185/1787911977001/2r93o55frui8m.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "83ce07422935bc799d5f634ee2c44294",
 							"sizeInBytes": 280
 						}
@@ -28,18 +28,18 @@
 			]
 		},
 		{
-			"id": "r6-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r6-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Store Installation and Deletion Standard",
 			"category": "APP_USAGE",
 			"instances": [
 				{
-					"id": "b7b76819-caff-4a57-833c-3cdc14ec9d8d",
+					"id": "31890742-c15b-44fe-8ca1-6e19b86f9ad3",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "b9ea6247-d110-4a8c-877c-a1a341eaffcb",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/app_installs_deletes/daily/ongoing/60158589/1787898217359/1c0us51feql3s.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "2b563d1a-7d0f-42ab-86c9-e6dcdc0efb07",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/app_installs_deletes/daily/ongoing/08113185/1787898217359/1c0us51feql3s.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "ddf3689a402834a7841299d4d9e34c8f",
 							"sizeInBytes": 279
 						}
@@ -48,31 +48,31 @@
 			]
 		},
 		{
-			"id": "r14-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r14-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Store Discovery and Engagement Standard",
 			"category": "APP_STORE_ENGAGEMENT",
 			"instances": [
 				{
-					"id": "c78488d3-912f-4431-89de-1477d3bf1c45",
+					"id": "e006dff3-7f6d-4d4f-8bd2-4fbd8eee373c",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "6622d0d0-1def-45e3-8896-11b01aa9589e",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/discovery_and_engagement/daily/ongoing/60158589/1788026231904/2lt2vt1j8tbad.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "6c13daae-676e-4e50-8479-f9041bc68316",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/discovery_and_engagement/daily/ongoing/08113185/1788026231904/2lt2vt1j8tbad.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "71d8c2452ffdc11ab30e11df59a45c22",
 							"sizeInBytes": 1434
 						}
 					]
 				},
 				{
-					"id": "aadb88aa-25af-471e-8d8b-b2f8a17efc6d",
+					"id": "a4d7b913-6f4b-4b43-8952-81a9f5da8013",
 					"processingDate": "2026-08-28",
 					"granularity": "WEEKLY",
 					"segments": [
 						{
-							"id": "b6606c55-c133-4614-889e-29e15e4b7b53",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/discovery_and_engagement/weekly/ongoing/60158589/1788026231904/2lt2vstj8tbad.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "12ec68f6-5863-48d9-898c-0c5308450b18",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/discovery_and_engagement/weekly/ongoing/08113185/1788026231904/2lt2vstj8tbad.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "ce743428a6a6053c211d16cde5f37575",
 							"sizeInBytes": 804
 						}
@@ -81,31 +81,31 @@
 			]
 		},
 		{
-			"id": "r15-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r15-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Store Discovery and Engagement Detailed",
 			"category": "APP_STORE_ENGAGEMENT",
 			"instances": [
 				{
-					"id": "35095c85-3dc4-4e0a-89d2-a7c7ed9cb858",
+					"id": "f25a0303-6238-463d-8723-7753380ac0ac",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "00fe00a0-c8af-40a9-88bb-71961595a5a4",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/discovery_and_engagement_detail/daily/ongoing/60158589/1788026231904/3krutipj8tbad.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "38ba3196-6d07-4574-8830-507da5d8d2d9",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/discovery_and_engagement_detail/daily/ongoing/08113185/1788026231904/3krutipj8tbad.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "7acb512916ffdb4820dc6202d4aaa240",
 							"sizeInBytes": 490
 						}
 					]
 				},
 				{
-					"id": "2de08e1d-6861-42c4-8a85-2a78d24a99c9",
+					"id": "361e8dca-a8bc-43c9-8cb7-684175df416b",
 					"processingDate": "2026-08-28",
 					"granularity": "WEEKLY",
 					"segments": [
 						{
-							"id": "1a4430b8-f022-46a3-8d92-e848be89141f",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/discovery_and_engagement_detail/weekly/ongoing/60158589/1788026231904/3krutipj8tbad.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "80ab7af5-ef3b-41e0-8dde-f1be69e928c2",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/discovery_and_engagement_detail/weekly/ongoing/08113185/1788026231904/3krutipj8tbad.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "b9b934b63c86b233d6b95df001d15116",
 							"sizeInBytes": 356
 						}
@@ -114,18 +114,18 @@
 			]
 		},
 		{
-			"id": "r179-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r179-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Store Web Preview Engagement Standard",
 			"category": "APP_STORE_ENGAGEMENT",
 			"instances": [
 				{
-					"id": "4282bcb4-247b-4cd0-8ffb-66a81321a3e1",
+					"id": "85684ccc-f679-41f8-899a-0c4354320a19",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "ec8dc309-4ff1-4070-8113-a4efd582ee85",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/web_preview_engagement/daily/ongoing/60158589/1787932308124/3j15db5gfb0s9.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "8302b554-b497-4836-8f67-c0b8d4ed7bc3",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/web_preview_engagement/daily/ongoing/08113185/1787932308124/3j15db5gfb0s9.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "132cab81def8a8f1d064948da03ae17e",
 							"sizeInBytes": 267
 						}
@@ -134,18 +134,18 @@
 			]
 		},
 		{
-			"id": "r180-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r180-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "App Store Web Preview Engagement Detailed",
 			"category": "APP_STORE_ENGAGEMENT",
 			"instances": [
 				{
-					"id": "5a553f21-e994-4d84-8208-6291551d406f",
+					"id": "f7e06ce2-34d8-4995-8fa9-e9484557d8e6",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "2574ce90-ed69-40b1-81ce-00abef31cdcb",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/web_preview_engagement_detail/daily/ongoing/60158589/1787932308124/2stpv0dgfb0s9.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "5988bbe9-8d88-41bf-81b9-280ffc760eab",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/web_preview_engagement_detail/daily/ongoing/08113185/1787932308124/2stpv0dgfb0s9.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "d19c270343070b79bbb2add943afd572",
 							"sizeInBytes": 227
 						}
@@ -154,18 +154,18 @@
 			]
 		},
 		{
-			"id": "r194-48bce10c-fe09-43d8-86a6-ca74330d906a",
+			"id": "r194-5e574bed-1711-49bc-82ed-1d293226a42c",
 			"name": "Platform App Installs",
 			"category": "APP_USAGE",
 			"instances": [
 				{
-					"id": "7e82a5bd-6b94-401a-8bac-a2350ad13055",
+					"id": "c787cf3f-a9f9-4409-8999-f349f46f82b5",
 					"processingDate": "2026-08-28",
 					"granularity": "DAILY",
 					"segments": [
 						{
-							"id": "48cf5205-b1c6-4f6b-81c2-537626000a70",
-							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/8142406351/app_installs/daily/ongoing/60158589/1787994804699/ljc9g1iau8m8.csv.gz?X-Amz-Signature=REDACTED",
+							"id": "6206e6a8-d76a-4cdb-8386-e6da0c3aa8d5",
+							"downloadUrl": "https://asp-us-west-2.s3.us-west-2.amazonaws.com/reports/2670196781/app_installs/daily/ongoing/08113185/1787994804699/ljc9g1iau8m8.csv.gz?X-Amz-Signature=REDACTED",
 							"checksum": "27995af92b99f5c28ae6d243191f0d1d",
 							"sizeInBytes": 178
 						}
@@ -175,6 +175,6 @@
 		}
 	],
 	"links": {
-		"self": "https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/48bce10c-fe09-43d8-86a6-ca74330d906a/reports?limit=200"
+		"self": "https://api.appstoreconnect.apple.com/v1/analyticsReportRequests/5e574bed-1711-49bc-82ed-1d293226a42c/reports?limit=200"
 	}
 }

@@ -1,33 +1,33 @@
 {
 	"data": {
 		"type": "appPriceSchedules",
-		"id": "7096769842",
+		"id": "5033285499",
 		"attributes": {},
 		"relationships": {
 			"baseTerritory": {
 				"links": {
-					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/relationships/baseTerritory",
-					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/baseTerritory"
+					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/relationships/baseTerritory",
+					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/baseTerritory"
 				}
 			},
 			"manualPrices": {
 				"links": {
-					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/relationships/manualPrices",
-					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/manualPrices"
+					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/relationships/manualPrices",
+					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/manualPrices"
 				}
 			},
 			"automaticPrices": {
 				"links": {
-					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/relationships/automaticPrices",
-					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842/automaticPrices"
+					"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/relationships/automaticPrices",
+					"related": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499/automaticPrices"
 				}
 			}
 		},
 		"links": {
-			"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/7096769842"
+			"self": "https://api.appstoreconnect.apple.com/v1/appPriceSchedules/5033285499"
 		}
 	},
 	"links": {
-		"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appPriceSchedule"
+		"self": "https://api.appstoreconnect.apple.com/v1/apps/5033285499/appPriceSchedule"
 	}
 }

@@ -3,17 +3,17 @@
 		{
 			"created_at": 1786822135928,
 			"display_name": "The standard set of packages",
-			"id": "ofrng33c9f1895d",
+			"id": "ofrng14e898a16e",
 			"is_current": true,
 			"lookup_key": "default",
 			"metadata": null,
 			"object": "offering",
 			"paywall_id": null,
-			"project_id": "proj86a918c3",
+			"project_id": "proje2c4cc73",
 			"state": "active"
 		}
 	],
-	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/offerings?starting_after=ofrng33c9f1895d&limit=1",
+	"next_page": "https://api.revenuecat.com/v2/projects/proje2c4cc73/offerings?starting_after=ofrng14e898a16e&limit=1",
 	"object": "list",
-	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/offerings"
+	"url": "https://api.revenuecat.com/v2/projects/proje2c4cc73/offerings"
 }

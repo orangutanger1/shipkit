@@ -1,10 +1,10 @@
 {
 	"items": [
 		{
-			"app_id": "appf9ec2a7a16",
+			"app_id": "app230cd29032",
 			"created_at": 1786822285433,
 			"display_name": "Demo Pro (Annual)",
-			"id": "prod3e54995f1c",
+			"id": "prod942dca057a",
 			"object": "product",
 			"one_time": null,
 			"state": "active",
@@ -17,7 +17,7 @@
 			"type": "subscription"
 		}
 	],
-	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/products?limit=1&starting_after=prod3e54995f1c",
+	"next_page": "https://api.revenuecat.com/v2/projects/proje2c4cc73/products?limit=1&starting_after=prod942dca057a",
 	"object": "list",
-	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/products"
+	"url": "https://api.revenuecat.com/v2/projects/proje2c4cc73/products"
 }

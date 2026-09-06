@@ -1,7 +1,7 @@
 {
 	"data": {
 		"type": "ageRatingDeclarations",
-		"id": "652de49c-3217-4242-89ea-68278b6e8cfe",
+		"id": "188dcc04-e11f-4a52-8b7c-ca3fce0efead",
 		"attributes": {
 			"advertising": false,
 			"gambling": false,
@@ -30,10 +30,10 @@
 			"koreaAgeRatingOverride": "NONE"
 		},
 		"links": {
-			"self": "https://api.appstoreconnect.apple.com/v1/ageRatingDeclarations/652de49c-3217-4242-89ea-68278b6e8cfe"
+			"self": "https://api.appstoreconnect.apple.com/v1/ageRatingDeclarations/188dcc04-e11f-4a52-8b7c-ca3fce0efead"
 		}
 	},
 	"links": {
-		"self": "https://api.appstoreconnect.apple.com/v1/appInfos/652de49c-3217-4242-89ea-68278b6e8cfe/ageRatingDeclaration"
+		"self": "https://api.appstoreconnect.apple.com/v1/appInfos/188dcc04-e11f-4a52-8b7c-ca3fce0efead/ageRatingDeclaration"
 	}
 }

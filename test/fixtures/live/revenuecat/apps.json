@@ -10,14 +10,14 @@
 			},
 			"created_at": 1786822252897,
 			"custom_url_scheme": "rc-177ecfc919",
-			"id": "appf9ec2a7a16",
+			"id": "app230cd29032",
 			"name": "Demo App",
 			"object": "app",
-			"project_id": "proj86a918c3",
+			"project_id": "proje2c4cc73",
 			"type": "app_store"
 		}
 	],
-	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/apps?starting_after=appf9ec2a7a16&limit=1",
+	"next_page": "https://api.revenuecat.com/v2/projects/proje2c4cc73/apps?starting_after=app230cd29032&limit=1",
 	"object": "list",
-	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/apps"
+	"url": "https://api.revenuecat.com/v2/projects/proje2c4cc73/apps"
 }

@@ -1,6 +1,6 @@
 {
-	"appId": "7096769842",
-	"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+	"appId": "5033285499",
+	"versionId": "b37d2e7b-38ff-4a61-8c3e-2f4f469457a8",
 	"versionString": "1.0",
 	"platform": "IOS",
 	"summary": {
@@ -22,7 +22,7 @@
 				"locale": "en-US",
 				"field": "description",
 				"resourceType": "appStoreVersionLocalization",
-				"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+				"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 			},
 			{
 				"order": 2,
@@ -34,7 +34,7 @@
 				"locale": "en-US",
 				"field": "keywords",
 				"resourceType": "appStoreVersionLocalization",
-				"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+				"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 			},
 			{
 				"order": 3,
@@ -46,7 +46,7 @@
 				"locale": "en-US",
 				"field": "supportUrl",
 				"resourceType": "appStoreVersionLocalization",
-				"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+				"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 			},
 			{
 				"order": 4,
@@ -97,7 +97,7 @@
 				"remediation": "Set a primary category in App Store Connect (App Information)",
 				"field": "primaryCategory",
 				"resourceType": "appInfo",
-				"resourceId": "652de49c-3217-4242-89ea-68278b6e8cfe"
+				"resourceId": "188dcc04-e11f-4a52-8b7c-ca3fce0efead"
 			},
 			{
 				"order": 9,
@@ -117,7 +117,7 @@
 				"remediation": "Configure availability for the app in App Store Connect (Pricing and Availability)",
 				"field": "appAvailabilityV2",
 				"resourceType": "app",
-				"resourceId": "7096769842"
+				"resourceId": "5033285499"
 			},
 			{
 				"order": 11,
@@ -147,7 +147,7 @@
 				"locale": "en-US",
 				"field": "subtitle",
 				"resourceType": "appInfoLocalization",
-				"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
+				"resourceId": "e73562ef-0286-4ec5-8479-2187f9574424"
 			},
 			{
 				"order": 14,
@@ -159,7 +159,7 @@
 				"locale": "en-US",
 				"field": "privacyPolicyUrl",
 				"resourceType": "appInfoLocalization",
-				"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
+				"resourceId": "e73562ef-0286-4ec5-8479-2187f9574424"
 			},
 			{
 				"order": 15,
@@ -167,9 +167,9 @@
 				"severity": "info",
 				"checkId": "privacy.publish_state.unverified",
 				"message": "App Privacy publish state is not verifiable via the public App Store Connect API and may still block submission",
-				"remediation": "Confirm App Privacy is published in App Store Connect before submitting: https://appstoreconnect.apple.com/apps/7096769842/appPrivacy",
+				"remediation": "Confirm App Privacy is published in App Store Connect before submitting: https://appstoreconnect.apple.com/apps/5033285499/appPrivacy",
 				"resourceType": "appPrivacy",
-				"resourceId": "7096769842"
+				"resourceId": "5033285499"
 			}
 		]
 	},
@@ -182,7 +182,7 @@
 			"locale": "en-US",
 			"field": "description",
 			"resourceType": "appStoreVersionLocalization",
-			"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+			"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 		},
 		{
 			"id": "metadata.required.keywords",
@@ -192,7 +192,7 @@
 			"locale": "en-US",
 			"field": "keywords",
 			"resourceType": "appStoreVersionLocalization",
-			"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+			"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 		},
 		{
 			"id": "metadata.required.support_url",
@@ -202,7 +202,7 @@
 			"locale": "en-US",
 			"field": "supportUrl",
 			"resourceType": "appStoreVersionLocalization",
-			"resourceId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c"
+			"resourceId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6"
 		},
 		{
 			"id": "metadata.required.subtitle",
@@ -212,7 +212,7 @@
 			"locale": "en-US",
 			"field": "subtitle",
 			"resourceType": "appInfoLocalization",
-			"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
+			"resourceId": "e73562ef-0286-4ec5-8479-2187f9574424"
 		},
 		{
 			"id": "metadata.recommended.privacy_policy_url",
@@ -222,7 +222,7 @@
 			"locale": "en-US",
 			"field": "privacyPolicyUrl",
 			"resourceType": "appInfoLocalization",
-			"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
+			"resourceId": "e73562ef-0286-4ec5-8479-2187f9574424"
 		},
 		{
 			"id": "review_details.missing_field",
@@ -263,7 +263,7 @@
 			"remediation": "Set a primary category in App Store Connect (App Information)",
 			"field": "primaryCategory",
 			"resourceType": "appInfo",
-			"resourceId": "652de49c-3217-4242-89ea-68278b6e8cfe"
+			"resourceId": "188dcc04-e11f-4a52-8b7c-ca3fce0efead"
 		},
 		{
 			"id": "build.required.missing",
@@ -279,7 +279,7 @@
 			"remediation": "Configure availability for the app in App Store Connect (Pricing and Availability)",
 			"field": "appAvailabilityV2",
 			"resourceType": "app",
-			"resourceId": "7096769842"
+			"resourceId": "5033285499"
 		},
 		{
 			"id": "screenshots.required.any",
@@ -299,9 +299,9 @@
 			"id": "privacy.publish_state.unverified",
 			"severity": "info",
 			"message": "App Privacy publish state is not verifiable via the public App Store Connect API and may still block submission",
-			"remediation": "Confirm App Privacy is published in App Store Connect before submitting: https://appstoreconnect.apple.com/apps/7096769842/appPrivacy",
+			"remediation": "Confirm App Privacy is published in App Store Connect before submitting: https://appstoreconnect.apple.com/apps/5033285499/appPrivacy",
 			"resourceType": "appPrivacy",
-			"resourceId": "7096769842"
+			"resourceId": "5033285499"
 		}
 	]
 }

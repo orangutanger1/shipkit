@@ -1,29 +1,29 @@
 {
-	"versionLocalizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
+	"versionLocalizationId": "41d35ccf-00e4-47b7-8195-96cca2bd03b6",
 	"sets": [
 		{
 			"set": {
 				"type": "appScreenshotSets",
-				"id": "97f1d5f9-a9be-48f6-8bdf-94fccd84f779",
+				"id": "3ff7e480-23d2-49eb-8984-e7b7e6f87cf6",
 				"attributes": {
 					"screenshotDisplayType": "APP_IPHONE_65"
 				},
 				"relationships": {
 					"appScreenshots": {
 						"links": {
-							"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779/relationships/appScreenshots",
-							"related": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779/appScreenshots"
+							"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/3ff7e480-23d2-49eb-8984-e7b7e6f87cf6/relationships/appScreenshots",
+							"related": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/3ff7e480-23d2-49eb-8984-e7b7e6f87cf6/appScreenshots"
 						}
 					}
 				},
 				"links": {
-					"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/97f1d5f9-a9be-48f6-8bdf-94fccd84f779"
+					"self": "https://api.appstoreconnect.apple.com/v1/appScreenshotSets/3ff7e480-23d2-49eb-8984-e7b7e6f87cf6"
 				}
 			},
 			"screenshots": [
 				{
 					"type": "appScreenshots",
-					"id": "27fee332-1a62-4bf1-811c-9813bdca9a2f",
+					"id": "67a6e0a0-475e-4795-88e1-88c24d96c14b",
 					"attributes": {
 						"fileSize": 13556,
 						"fileName": "01.png",
@@ -40,12 +40,12 @@
 						}
 					},
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/27fee332-1a62-4bf1-811c-9813bdca9a2f"
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/67a6e0a0-475e-4795-88e1-88c24d96c14b"
 					}
 				},
 				{
 					"type": "appScreenshots",
-					"id": "fc289c8f-2ba0-462a-8b9f-7edd32854f00",
+					"id": "4e9f63a3-ee9c-4754-8d8e-2cede541ed20",
 					"attributes": {
 						"fileSize": 13556,
 						"fileName": "02.png",
@@ -62,12 +62,12 @@
 						}
 					},
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/fc289c8f-2ba0-462a-8b9f-7edd32854f00"
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/4e9f63a3-ee9c-4754-8d8e-2cede541ed20"
 					}
 				},
 				{
 					"type": "appScreenshots",
-					"id": "ce9c7fd4-24fd-474e-8469-9d4b9563a105",
+					"id": "82abbd86-a7bc-4d27-83aa-fb8bc6ee66f9",
 					"attributes": {
 						"fileSize": 13556,
 						"fileName": "03.png",
@@ -84,12 +84,12 @@
 						}
 					},
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/ce9c7fd4-24fd-474e-8469-9d4b9563a105"
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/82abbd86-a7bc-4d27-83aa-fb8bc6ee66f9"
 					}
 				},
 				{
 					"type": "appScreenshots",
-					"id": "7f8d6367-0797-4aa3-855a-803136921b48",
+					"id": "02fe8dbb-8a54-4923-8c79-7c466fdae501",
 					"attributes": {
 						"fileSize": 14343,
 						"fileName": "04-other-size.png",
@@ -106,7 +106,7 @@
 						}
 					},
 					"links": {
-						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/7f8d6367-0797-4aa3-855a-803136921b48"
+						"self": "https://api.appstoreconnect.apple.com/v1/appScreenshots/02fe8dbb-8a54-4923-8c79-7c466fdae501"
 					}
 				}
 			]

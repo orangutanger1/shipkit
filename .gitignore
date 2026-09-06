@@ -4,3 +4,6 @@ node_modules/
 coverage/
 .stryker-tmp/
 .baseline.txt
+
+# Real identifier names for the live fixtures — stays on the operator's machine.
+scripts/lib/redact.local.json
