@@ -29,6 +29,15 @@ export const liveAsc = (slug) => structuredClone(load(`asc/${slug}.json`));
  */
 export const liveRc = (slug) => structuredClone(load(`revenuecat/${slug}.json`));
 
+/**
+ * A captured Apple Ads **v1 HTTP** response — the raw bodies from
+ * `api.ads.apple.com/v1`, which no `asc` subcommand produces:
+ * `me-unauthorized-401`, `me-no-auth-header-401`.
+ * @param {string} slug
+ * @returns {any}
+ */
+export const liveAdsV1 = (slug) => structuredClone(load(`ads-v1/${slug}.json`));
+
 /** The app the ASC captures were taken against. */
 export const LIVE_APP = {
 	appId: '5033285499',

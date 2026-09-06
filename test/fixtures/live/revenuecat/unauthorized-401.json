@@ -1,0 +1,7 @@
+{
+	"doc_url": "https://errors.rev.cat/authentication-error",
+	"message": "Invalid API key.",
+	"object": "error",
+	"retryable": false,
+	"type": "authentication_error"
+}

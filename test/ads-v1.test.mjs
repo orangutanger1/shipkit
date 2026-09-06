@@ -26,6 +26,7 @@ import {
 	v1Time,
 } from '../src/lib/ads-v1.mjs';
 import { tokenFrom, v1Account, v1Error, v1Me, v1Query, v1Request } from '../src/lib/ads-http.mjs';
+import { liveAdsV1 } from './fixtures/live.mjs';
 
 /** A campaign exactly as `POST /v1/campaigns/query` returned it. */
 const CAMPAIGN = {
@@ -47,15 +48,8 @@ const CAMPAIGN = {
 	targeting: { countryOrRegion: { include: ['US'] }, supplyPlacement: { include: ['APPSTORE_SEARCH_RESULTS'] } },
 };
 
-/**
- * `GET /v1/me` with an invalid bearer token, captured live on 2026-09-05. The
- * uuid in the message is Apple's own request identifier, replaced here.
- */
-const UNAUTHORIZED_401 = {
-	data: null,
-	pagination: null,
-	error: { errors: [{ messageCode: 'UNAUTHORIZED', message: 'Invalid token: 00000000-0000-0000-0000-000000000000', field: '' }] },
-};
+/** `GET /v1/me` with an invalid bearer token, captured live on 2026-09-05. */
+const UNAUTHORIZED_401 = liveAdsV1('me-unauthorized-401');
 
 /** An ad group and a keyword, likewise captured live. */
 const AD_GROUP = {
