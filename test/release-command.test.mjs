@@ -107,6 +107,8 @@ test('a step that succeeds is reported as ran, and the chain finishes clean', as
 	});
 	setBin('asc', [
 		['versions list', { out: { data: [{ id: 'v1', attributes: { versionString: '1.2.0', appStoreState: 'PREPARE_FOR_SUBMISSION' } }] } }],
+		// meta apply asks whether a build exists before it pushes release notes.
+		['builds list', { out: { data: [{ id: 'b1' }] } }],
 		['metadata apply .*--dry-run', { out: { plan: { localizations: [{ action: 'update', locale: 'en-US' }] } } }],
 		['metadata apply', { out: { applied: [{ locale: 'en-US', ok: true }] } }],
 	]);

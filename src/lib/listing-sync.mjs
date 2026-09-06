@@ -341,6 +341,38 @@ function failureList(payload) {
 	return found.filter(Boolean);
 }
 
+/**
+ * `whatsNew` is release notes, and Apple will not take release notes for a
+ * version that has no build: `asc metadata apply` comes back "Attribute
+ * 'whatsNew' cannot be edited at this time" — and rejects the entire
+ * localization PATCH over it, so every other field in the same locale is lost
+ * with it. Verified live against a first version with no build.
+ *
+ * Catching it here rather than letting the apply discover it is the difference
+ * between a refused apply and a half-applied listing: by the time Apple refuses
+ * the version scope, the app-info scope of the same run has already been written.
+ *
+ * @param {Config} cfg
+ * @param {string} appId
+ * @param {Flags} flags
+ * @returns {Promise<void>}
+ */
+async function gateOnReleaseNotes(cfg, appId, flags) {
+	const staged = await readStaged(cfg);
+	/** @type {string[]} */
+	const locales = [];
+	for (const l of staged) if (strOf(l.data.whatsNew)?.trim()) locales.push(l.locale);
+	if (!locales.length) return;
+	const builds = rowsOf(await asc(['builds', 'list', '--app', appId, '--limit', '5'], { fallback: [] }));
+	if (builds.length) return;
+	const where = `whatsNew in ${locales.join(', ')}`;
+	if (!flags.force)
+		throw new ShipError(`${where}, but app ${appId} has no build`, {
+			hint: "App Store Connect answers \"Attribute 'whatsNew' cannot be edited at this time\" and refuses the whole localization, losing the other fields with it — remove whatsNew from the staged listings until a build is attached, or pass --force to try anyway",
+		});
+	warn(`--force: applying ${where} to an app with no build — Apple is likely to refuse the whole localization`);
+}
+
 /** asc's own sentence for a rejected apply, ready to append to a one-line message.
  * Its payload carries the reason (`actions[].error`); its stderr usually does not.
  * @param {{data: Json|null, stderr: string}} res
@@ -380,6 +412,7 @@ export async function apply({ flags }) {
 	}
 
 	await requireApplyableState(cfg, appId, version, flags);
+	await gateOnReleaseNotes(cfg, appId, flags);
 
 	const applyArgs = ['metadata', 'apply', '--app', appId, '--version', version, '--dir', cfg.paths.store, '--platform', cfg.asc.platform];
 

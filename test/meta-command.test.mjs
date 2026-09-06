@@ -33,6 +33,8 @@ function ascOk(extra = []) {
 	setBin('asc', [
 		...extra,
 		['versions list', { out: { data: [{ id: 'v1', attributes: { versionString: '1.2.0', appStoreState: 'PREPARE_FOR_SUBMISSION' } }] } }],
+		// The staged listing carries whatsNew, so apply asks whether a build exists.
+		['builds list', { out: { data: [{ id: 'b1', attributes: { version: '41' } }] } }],
 		['metadata apply .*--dry-run', { out: PLAN }],
 		['metadata apply', { out: { applied: [{ locale: 'en-US', ok: true }] } }],
 		['metadata pull', { out: { pulled: 1 } }],
@@ -109,6 +111,28 @@ test('apply lints, stages, checks the version state and pushes twice', async () 
 // with no build. Both passes fail identically — a second attempt cannot make
 // Apple change its mind — and the app-info scope of pass 1 had already landed,
 // so the operator needs the sentence, not the exit code.
+// Apple takes release notes only for a version that has a build. Discovering
+// that during the apply is expensive: the app-info scope is written first, so
+// the refusal arrives with the listing already half pushed.
+test('apply refuses to push release notes to an app with no build, unless forced', async () => {
+	ascOk([['builds list', { out: { data: [] } }]]);
+	const dir = await metaRepo();
+	await assert.rejects(() => meta(['apply'], { dir }), /whatsNew in en-US, but app 111 has no build/);
+	assert.equal((await calls()).filter((call) => call.args.includes('apply') && !call.args.includes('--dry-run')).length, 0, 'nothing may be pushed');
+
+	const { code, out } = await meta(['apply'], { dir, flags: { force: true } });
+	assert.equal(code, 0);
+	assert.match(out, /--force: applying whatsNew in en-US to an app with no build/);
+});
+
+test('apply says nothing about release notes when no locale stages any', async () => {
+	ascOk([['builds list', { out: { data: [] } }]]);
+	const dir = await metaRepo({ 'store/staged/en-US.json': { ...LISTING, whatsNew: '' } });
+	const { code, out } = await meta(['apply'], { dir });
+	assert.equal(code, 0);
+	assert.doesNotMatch(out, /whatsNew/);
+});
+
 test('an apply Apple refuses reports why, and says the listing is now half applied', async () => {
 	ascOk([
 		['metadata apply .*--dry-run', { out: PLAN }],
