@@ -12,7 +12,7 @@
 import { ShipError } from '../log.mjs';
 import { ASC, run as exec } from '../exec.mjs';
 import {
-	PATHS, V1_BASE, errorTextV1, filter, isLegacyPayload, normaliseAdGroupV1, normaliseCampaignV1,
+	PATHS, V1_BASE, errorTextV1, filter, normaliseAdGroupV1, normaliseCampaignV1,
 	normaliseKeywordV1, paginationOfV1, queryAll, rowsOfV1, suggestionRows, suggestionsBody,
 } from './ads-v1.mjs';
 
@@ -54,8 +54,19 @@ export function tokenFrom(stdout) {
 
 /**
  * The failure a bad call deserves. The status alone is misleading here: a 503
- * on this host means the path prefix is not routed — a typo, not an outage —
- * and a legacy error envelope means the path reached the old v5 service.
+ * on this host means the path prefix is not routed — a typo, not an outage.
+ *
+ * There used to be a second special case: an `{error:{errors}}` envelope was
+ * read as "the legacy v5 service answered, so this path does not exist in v1".
+ * That discriminator was never real. Captured live on 2026-09-05, `GET
+ * /v1/me` with an invalid token answers 401 with exactly that envelope —
+ * `{"data":null,"pagination":null,"error":{"errors":[{"messageCode":
+ * "UNAUTHORIZED","message":"Invalid token: <uuid>","field":""}]}}` — and the
+ * legacy host answers the *same* shape, so the two cannot be told apart by it.
+ * The cost was an expired token reported as a misspelled path: `ship ads v1`
+ * told the operator to check the spelling of a path that was correct. An
+ * unrouted path is the 503 above; everything else now carries Apple's own
+ * complaint, with 401/403 named for what they are.
  * @type {(path: string, status: number, payload: Json|undefined, text: string) => ShipError}
  */
 export function v1Error(path, status, payload, text) {
@@ -63,11 +74,12 @@ export function v1Error(path, status, payload, text) {
 		return new ShipError(`Apple Ads v1: /${path} is not a routed path`, {
 			hint: 'a 503 from this host is an unrecognised path prefix, not an outage — check the spelling (`adgroups`, not `ad-groups`)',
 		});
-	if (isLegacyPayload(payload))
-		return new ShipError(`Apple Ads v1: /${path} is not a v1 path`, {
-			hint: 'the legacy v5 service answered, which means this path does not exist in v1',
+	const detail = payload ? errorTextV1(payload, status) : `HTTP ${status} ${text.slice(0, 200)}`;
+	if (status === 401 || status === 403)
+		return new ShipError(`Apple Ads v1: /${path} refused the credentials (${status})`, {
+			hint: `${detail}\n\nThe token is expired, revoked, or issued for another account — run \`ship ads status\`, then \`ship ads login\`.`,
 		});
-	return new ShipError(`Apple Ads v1: /${path} failed`, { hint: payload ? errorTextV1(payload, status) : `HTTP ${status} ${text.slice(0, 200)}` });
+	return new ShipError(`Apple Ads v1: /${path} failed`, { hint: detail });
 }
 
 /**

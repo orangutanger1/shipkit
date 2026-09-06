@@ -105,10 +105,12 @@ function detailLine(d) {
 }
 
 /**
- * The message behind a failed call. Two services answer on this host and they
- * disagree about the shape of an error, so both are read: `{error:{details}}`
- * is v1 rejecting a body, `{error:{errors}}` is the legacy service saying the
- * path is not a v1 path at all.
+ * The message behind a failed call. Two error shapes reach here and both are
+ * read: `{error:{details}}` is v1 rejecting a body field by field, and
+ * `{error:{errors}}` is the shape v1 answers auth and lookup failures with —
+ * captured live on 2026-09-05, a 401 from `GET /v1/me`. It was previously read
+ * as proof the legacy v5 service had answered; see {@link errorTextV1}'s
+ * callers for why that reading is gone.
  * @type {(payload: Json|undefined, status?: number) => string}
  */
 export function errorTextV1(payload, status) {
@@ -118,13 +120,6 @@ export function errorTextV1(payload, status) {
 	const head = String(err.code ?? err.message ?? (status ? `HTTP ${status}` : 'request failed'));
 	return lines.length ? `${head}: ${lines.join('; ')}` : head;
 }
-
-/**
- * True when the payload came from the legacy v5 service rather than v1 — its
- * error block nests `errors`, and it is how a stale path announces itself.
- * @type {(payload: Json|undefined) => boolean}
- */
-export const isLegacyPayload = (payload) => Array.isArray(asObj(asObj(payload).error).errors);
 
 /**
  * Apple's money, from either nesting: keywords answer `{amount, currency}`,

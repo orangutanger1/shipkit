@@ -14,7 +14,6 @@ import {
 	creativeBodyV1,
 	errorTextV1,
 	filter,
-	isLegacyPayload,
 	keywordBodyV1,
 	moneyOfV1,
 	normaliseAdGroupV1,
@@ -46,6 +45,16 @@ const CAMPAIGN = {
 	systemStatus: 'RUNNING',
 	systemStatusLimitingReasons: [],
 	targeting: { countryOrRegion: { include: ['US'] }, supplyPlacement: { include: ['APPSTORE_SEARCH_RESULTS'] } },
+};
+
+/**
+ * `GET /v1/me` with an invalid bearer token, captured live on 2026-09-05. The
+ * uuid in the message is Apple's own request identifier, replaced here.
+ */
+const UNAUTHORIZED_401 = {
+	data: null,
+	pagination: null,
+	error: { errors: [{ messageCode: 'UNAUTHORIZED', message: 'Invalid token: 00000000-0000-0000-0000-000000000000', field: '' }] },
 };
 
 /** An ad group and a keyword, likewise captured live. */
@@ -116,14 +125,13 @@ test('result is a bare array on every query endpoint, not a rows wrapper', () =>
 	assert.deepEqual(paginationOfV1({ pagination: { pageSize: 4, offset: 0 } }), { pageSize: 4, offset: 0 });
 });
 
-test('the two error envelopes are told apart, because they mean different things', () => {
+test('both error envelopes surface their message, because v1 answers in both', () => {
 	const v1 = { error: { code: 'VALIDATION_ERROR', details: [{ code: 'REQUEST_UNRECOGNIZED_PROPERTY', message: 'Unrecognized field [limit].', info: { field: 'limit' } }] } };
-	assert.equal(isLegacyPayload(v1), false);
 	assert.match(errorTextV1(v1), /VALIDATION_ERROR.*Unrecognized field \[limit\]\.\s*\[limit\]/);
 
-	const legacy = { data: null, pagination: null, error: { errors: [{ messageCode: 'RESOURCE_NOT_FOUND', message: 'Resource not found', field: '' }] } };
-	assert.equal(isLegacyPayload(legacy), true, 'a legacy envelope means the path is not a v1 path');
-	assert.match(errorTextV1(legacy), /RESOURCE_NOT_FOUND/);
+	// The `errors` nesting used to be read as the legacy v5 service answering.
+	// It is what v1 itself returns for auth failures — see UNAUTHORIZED_401.
+	assert.match(errorTextV1(UNAUTHORIZED_401), /UNAUTHORIZED.*Invalid token/);
 	assert.equal(errorTextV1(null, 500), 'HTTP 500');
 });
 
@@ -260,10 +268,39 @@ test('503 reads as an unrouted path, because on this host that is what it means'
 	assert.match(err.hint, /adgroups.*not.*ad-groups/);
 });
 
-test('a legacy error envelope reads as "not a v1 path", not as a bad request', () => {
-	const err = v1Error('reports/campaigns/query', 404, { data: null, error: { errors: [{ messageCode: 'RESOURCE_NOT_FOUND' }] } }, '');
-	assert.match(err.message, /not a v1 path/);
-	assert.match(err.hint, /legacy v5 service/);
+// The whole reason this file has a captured 401 in it: shipkit used to read
+// that envelope as "the legacy v5 service answered", so a revoked token told
+// the operator to check the spelling of a path that was already correct.
+test('a 401 reads as a credential failure, not as a misspelled path', () => {
+	const err = v1Error('me', 401, UNAUTHORIZED_401, JSON.stringify(UNAUTHORIZED_401));
+	assert.match(err.message, /refused the credentials \(401\)/);
+	assert.doesNotMatch(err.message, /not a v1 path/);
+	assert.match(err.hint, /UNAUTHORIZED.*Invalid token/, "Apple's own words come first");
+	assert.match(err.hint, /ship ads login/, 'and the operator is told what to do about it');
+});
+
+test('a 403 is a credential failure too, because org access is refused the same way', () => {
+	const err = v1Error('campaigns/query', 403, UNAUTHORIZED_401, '');
+	assert.match(err.message, /refused the credentials \(403\)/);
+});
+
+test('any other failure carries Apple\u2019s complaint rather than a guess about the path', () => {
+	const err = v1Error('campaigns/query', 404, { data: null, error: { errors: [{ messageCode: 'RESOURCE_NOT_FOUND', message: 'Resource not found', field: '' }] } }, '');
+	assert.match(err.message, /failed/);
+	assert.match(err.hint, /RESOURCE_NOT_FOUND/);
+	assert.doesNotMatch(err.hint, /legacy/);
+});
+
+test('a body that is not JSON falls back to the status and the raw text', () => {
+	const err = v1Error('campaigns/query', 500, null, 'upstream exploded');
+	assert.match(err.hint, /HTTP 500 upstream exploded/);
+});
+
+test('v1Me reports a refused token as refused credentials rather than as ok', async () => {
+	const me = await v1Me({ ...ctx, fetch: okFetch(UNAUTHORIZED_401, 401) });
+	assert.equal(me.ok, false);
+	assert.match(me.detail, /refused the credentials \(401\)/);
+	assert.match(me.detail, /Invalid token/);
 });
 
 test("a rejected body surfaces Apple's own field-level complaint", async () => {
