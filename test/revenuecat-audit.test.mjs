@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fakeHome, json, withFetch } from './fixtures/cmd.mjs';
+import { liveRc } from './fixtures/live.mjs';
 
 let n = 0;
 /** A fresh revenuecat.mjs per test, so apiKey's module-lifetime cache starts empty. */
@@ -170,6 +171,52 @@ test('an entitlement configured by RevenueCat id, not lookup key, still resolves
 	const { auditProject } = await freshRcKeyed();
 	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: { entitlement: 'ent_pro' } }, PROJECT));
 	assert.equal(rowOf(rows, 'entitlement').level, 'ok');
+});
+
+// Every object below is a captured RevenueCat v2 payload. The account they came
+// from has an archived entitlement — `state: "inactive"` — which RevenueCat keeps
+// returning in the list forever. Reading the list without the state counted it as
+// configured, and an archived entitlement grants nothing.
+test('an archived entitlement is a failure, not a match', async () => {
+	const fetch = route({
+		apps: liveRc('apps').items,
+		entitlements: liveRc('entitlements').items,
+		offerings: liveRc('offerings').items,
+		packages: [{ id: 'pk1' }],
+		products: liveRc('products').items,
+	});
+	const { auditProject } = await freshRcKeyed();
+	const rows = await withFetch(fetch, () =>
+		auditProject({ bundleId: 'com.example.6f32673f', revenuecat: { entitlement: 'Demo Pro' } }, PROJECT));
+	const row = rowOf(rows, 'entitlement');
+	assert.equal(row.level, 'fail');
+	assert.match(row.detail, /archived/);
+});
+
+test('archived products are counted apart from the ones that can still be sold', async () => {
+	const fetch = route({
+		apps: liveRc('apps').items,
+		offerings: liveRc('offerings').items,
+		packages: [{ id: 'pk1' }],
+		products: [...liveRc('products').items, { id: 'p_old', app_id: 'appf9ec2a7a16', state: 'inactive' }],
+	});
+	const { auditProject } = await freshRcKeyed();
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.6f32673f', revenuecat: {} }, PROJECT));
+	assert.equal(rowOf(rows, 'products').detail, '1 live, 1 archived');
+});
+
+test('an offering marked current but archived is an empty paywall, not a pass', async () => {
+	const fetch = route({
+		apps: liveRc('apps').items,
+		offerings: [{ ...liveRc('offerings').items[0], state: 'inactive' }],
+		packages: [{ id: 'pk1' }],
+		products: liveRc('products').items,
+	});
+	const { auditProject } = await freshRcKeyed();
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.6f32673f', revenuecat: {} }, PROJECT));
+	const row = rowOf(rows, 'current offering');
+	assert.equal(row.level, 'fail');
+	assert.match(row.detail, /archived/);
 });
 
 test('products nobody attached to an app are a warning that counts them', async () => {

@@ -355,6 +355,20 @@ export async function resolveProject(cfg) {
 }
 
 /**
+ * RevenueCat marks an archived object `state: "inactive"` and keeps returning it
+ * in every list. Counting those as live is how "products: 7 total" describes a
+ * project with two sellable products — and an archived entitlement or a current
+ * offering that has been archived grants nothing at all, which is a paywall
+ * that renders empty rather than a number being slightly off.
+ *
+ * A payload with no `state` at all is treated as live: the field is newer than
+ * some of these objects, and guessing "archived" would invent failures.
+ * @param {RcRow} row
+ * @returns {boolean}
+ */
+const isLive = (row) => row.state === undefined || row.state === null || String(row.state) === 'active';
+
+/**
  * Monetisation wiring audit: the checks that actually break paywalls in production.
  *
  * @param {Config} cfg
@@ -382,30 +396,36 @@ export async function auditProject(cfg, project) {
 	else add('ok', 'app_store app', iosApp.id);
 
 	const wanted = cfg.revenuecat?.entitlement;
+	const match = entitlements.find((e) => e.lookup_key === wanted || e.id === wanted);
 	if (!wanted) add('warn', 'entitlement', 'ship.config.json revenuecat.entitlement is unset');
-	else if (!entitlements.some((e) => e.lookup_key === wanted || e.id === wanted))
+	else if (!match)
 		add(
 			'fail',
 			'entitlement',
-			`"${wanted}" not found — have: ${entitlements.map((e) => e.lookup_key).join(', ') || '(none)'}`,
+			`"${wanted}" not found — have: ${entitlements.filter(isLive).map((e) => e.lookup_key).join(', ') || '(none)'}`,
 		);
+	else if (!isLive(match)) add('fail', 'entitlement', `"${wanted}" is archived in RevenueCat — it grants nothing`);
 	else add('ok', 'entitlement', wanted);
 
-	const current = offerings.find((o) => o.is_current);
+	const current = offerings.find((o) => o.is_current && isLive(o)) ?? offerings.find((o) => o.is_current);
 	if (!current) add('fail', 'current offering', 'no offering marked current — paywall renders empty');
+	else if (!isLive(current))
+		add('fail', 'current offering', `"${current.lookup_key}" is marked current but archived — the paywall renders empty`);
 	else {
 		const packages = await listPackages(project.id, current.id);
 		if (!packages.length) add('fail', 'current offering', `"${current.lookup_key}" has no packages`);
 		else add('ok', 'current offering', `${current.lookup_key} (${packages.length} packages)`);
 	}
 
-	if (!products.length) add('fail', 'products', 'no products configured');
+	const live = products.filter(isLive);
+	const archived = products.length - live.length;
+	if (!live.length) add('fail', 'products', products.length ? `${products.length} products, all archived` : 'no products configured');
 	else {
-		const unattached = products.filter((p) => !p.app_id);
+		const unattached = live.filter((p) => !p.app_id);
 		add(
 			unattached.length ? 'warn' : 'ok',
 			'products',
-			`${products.length} total${unattached.length ? `, ${unattached.length} not attached to an app` : ''}`,
+			`${live.length} live${archived ? `, ${archived} archived` : ''}${unattached.length ? `, ${unattached.length} not attached to an app` : ''}`,
 		);
 	}
 	return rows;
