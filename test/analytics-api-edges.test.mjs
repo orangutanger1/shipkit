@@ -220,8 +220,15 @@ test('a segment that will not download is warned about, and the rest still land'
 // account's real numbers in /tmp on the machine this was found on.
 test('the downloaded CSVs do not outlive the command that read them', async () => {
 	setBin('asc', [['analytics download', { files: { 'report.csv': 'Date\tDownloads\n2026-08-01\t7\n' } }]]);
-	const before = (await readdir(tmpdir())).filter((f) => f.startsWith('ship-analytics-'));
-	await downloadSegments([seg('good', 'Downloads')], say());
-	const after = (await readdir(tmpdir())).filter((f) => f.startsWith('ship-analytics-'));
-	assert.deepEqual(after, before, 'every temp directory it made is gone again');
+	// A private TMPDIR, because every other test file in this suite is making
+	// temp directories of its own at the same time and the shared one is noisy.
+	const saved = process.env.TMPDIR;
+	process.env.TMPDIR = await mkdtemp(join(tmpdir(), 'analytics-tmp-'));
+	try {
+		const out = await downloadSegments([seg('good', 'Downloads')], say());
+		assert.equal(out.downloaded, 1, 'it really did read a segment through that directory');
+		assert.deepEqual(await readdir(process.env.TMPDIR), [], 'and left nothing behind');
+	} finally {
+		process.env.TMPDIR = saved;
+	}
 });
