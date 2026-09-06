@@ -428,6 +428,29 @@ test('cpp apply: page create failing (non-dry) throws with the asc stderr as hin
 	});
 });
 
+// The refusal a live run actually got. App Store Connect requires the page and
+// its first version to be created in one request, and asc 2.5.0 has no flag for
+// that — so this create can never succeed, and the hint has to say where to go
+// rather than repeat Apple's sentence back.
+test('cpp apply: the create App Store Connect will not accept sends the operator to the web UI', async () => {
+	await withRepo({ pages: { 'oil-change': OK_PAGE() } }, async () => {
+		await withStub([
+			APPLYABLE,
+			{ match: 'product-pages custom-pages list', stdout: JSON.stringify({ data: [] }) },
+			{
+				match: 'custom-pages create',
+				code: 5,
+				stderr: "Error: custom-pages create: failed to create: The provided entity is missing a required relationship: You must provide a value for the relationship 'appCustomProductPageVersions' with this request",
+			},
+		]);
+		await assert.rejects(() => cpp({ args: ['apply'], flags: {} }), (err) => {
+			assert.match(err.hint, /create "Oil change page" by hand in App Store Connect/);
+			assert.match(err.hint, /this command matches by name and fills it in/);
+			return true;
+		});
+	});
+});
+
 test('cpp apply: page created with no id (non-dry) throws', async () => {
 	await withRepo({ pages: { 'oil-change': OK_PAGE() } }, async () => {
 		await withStub([

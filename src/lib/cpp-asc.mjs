@@ -243,10 +243,21 @@ async function findOrCreatePage(run, name) {
 		return page;
 	}
 	const created = await ascMutate(['product-pages', 'custom-pages', 'create', '--app', run.appId, '--name', name]);
-	if (!created.ok && !run.dry)
+	if (!created.ok && !run.dry) {
+		// Apple will not create the page on its own: the POST has to carry an
+		// `appCustomProductPageVersions` relationship, and a version cannot exist
+		// before the page it belongs to. asc 2.5.0's `custom-pages create` takes
+		// only --app and --name, so this call cannot be made to succeed — verified
+		// live, exit 5. Everything downstream of the page id does work, so the way
+		// through is to create the page once in App Store Connect and let this
+		// command find it by name on the next run.
+		const missingVersion = /missing a required relationship|appCustomProductPageVersions/i.test(created.stderr);
 		throw new ShipError(`custom product page create for "${name}" exited ${created.code}`, {
-			hint: stderrTail(created.stderr),
+			hint: missingVersion
+				? `App Store Connect will not create a page without a version, and asc cannot send one — create "${name}" by hand in App Store Connect → Custom Product Pages, then re-run: this command matches by name and fills it in`
+				: stderrTail(created.stderr),
 		});
+	}
 	return first(created.data);
 }
 
