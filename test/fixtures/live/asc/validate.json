@@ -4,13 +4,13 @@
 	"versionString": "1.0",
 	"platform": "IOS",
 	"summary": {
-		"errors": 35,
+		"errors": 12,
 		"warnings": 2,
 		"infos": 1,
-		"blocking": 35
+		"blocking": 12
 	},
 	"remediation": {
-		"totalActionable": 38,
+		"totalActionable": 15,
 		"steps": [
 			{
 				"order": 1,
@@ -103,24 +103,13 @@
 				"order": 9,
 				"blocking": true,
 				"severity": "error",
-				"checkId": "content_rights.missing",
-				"message": "content rights declaration is not set",
-				"remediation": "Set content rights: asc apps update --id 7096769842 --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT",
-				"field": "contentRightsDeclaration",
-				"resourceType": "app",
-				"resourceId": "7096769842"
-			},
-			{
-				"order": 10,
-				"blocking": true,
-				"severity": "error",
 				"checkId": "build.required.missing",
 				"message": "no build attached to app store version",
 				"remediation": "Select a build for this version in App Store Connect",
 				"resourceType": "build"
 			},
 			{
-				"order": 11,
+				"order": 10,
 				"blocking": true,
 				"severity": "error",
 				"checkId": "availability.missing",
@@ -131,7 +120,7 @@
 				"resourceId": "7096769842"
 			},
 			{
-				"order": 12,
+				"order": 11,
 				"blocking": true,
 				"severity": "error",
 				"checkId": "screenshots.required.any",
@@ -139,205 +128,7 @@
 				"remediation": "Upload screenshots for at least one required device size in App Store Connect"
 			},
 			{
-				"order": 13,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "advertising"
-			},
-			{
-				"order": 14,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "gambling"
-			},
-			{
-				"order": 15,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "healthOrWellnessTopics"
-			},
-			{
-				"order": 16,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "lootBox"
-			},
-			{
-				"order": 17,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "messagingAndChat"
-			},
-			{
-				"order": 18,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "parentalControls"
-			},
-			{
-				"order": 19,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "ageAssurance"
-			},
-			{
-				"order": 20,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "unrestrictedWebAccess"
-			},
-			{
-				"order": 21,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "userGeneratedContent"
-			},
-			{
-				"order": 22,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "alcoholTobaccoOrDrugUseOrReferences"
-			},
-			{
-				"order": 23,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "contests"
-			},
-			{
-				"order": 24,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "gamblingSimulated"
-			},
-			{
-				"order": 25,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "gunsOrOtherWeapons"
-			},
-			{
-				"order": 26,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "medicalOrTreatmentInformation"
-			},
-			{
-				"order": 27,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "profanityOrCrudeHumor"
-			},
-			{
-				"order": 28,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "sexualContentGraphicAndNudity"
-			},
-			{
-				"order": 29,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "sexualContentOrNudity"
-			},
-			{
-				"order": 30,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "horrorOrFearThemes"
-			},
-			{
-				"order": 31,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "matureOrSuggestiveThemes"
-			},
-			{
-				"order": 32,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "violenceCartoonOrFantasy"
-			},
-			{
-				"order": 33,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "violenceRealistic"
-			},
-			{
-				"order": 34,
-				"blocking": true,
-				"severity": "error",
-				"checkId": "age_rating.missing_field",
-				"message": "age rating field is missing",
-				"remediation": "Complete the age rating declaration in App Store Connect",
-				"field": "violenceRealisticProlongedGraphicOrSadistic"
-			},
-			{
-				"order": 35,
+				"order": 12,
 				"blocking": true,
 				"severity": "error",
 				"checkId": "legal.required.copyright",
@@ -347,7 +138,7 @@
 				"resourceType": "appStoreVersion"
 			},
 			{
-				"order": 36,
+				"order": 13,
 				"blocking": false,
 				"severity": "warning",
 				"checkId": "metadata.required.subtitle",
@@ -359,7 +150,7 @@
 				"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
 			},
 			{
-				"order": 37,
+				"order": 14,
 				"blocking": false,
 				"severity": "warning",
 				"checkId": "metadata.recommended.privacy_policy_url",
@@ -371,7 +162,7 @@
 				"resourceId": "c1ab14e8-d517-42f1-8d99-2d023764c77c"
 			},
 			{
-				"order": 38,
+				"order": 15,
 				"blocking": false,
 				"severity": "info",
 				"checkId": "privacy.publish_state.unverified",
@@ -475,15 +266,6 @@
 			"resourceId": "652de49c-3217-4242-89ea-68278b6e8cfe"
 		},
 		{
-			"id": "content_rights.missing",
-			"severity": "error",
-			"message": "content rights declaration is not set",
-			"remediation": "Set content rights: asc apps update --id 7096769842 --content-rights DOES_NOT_USE_THIRD_PARTY_CONTENT",
-			"field": "contentRightsDeclaration",
-			"resourceType": "app",
-			"resourceId": "7096769842"
-		},
-		{
 			"id": "build.required.missing",
 			"severity": "error",
 			"message": "no build attached to app store version",
@@ -504,160 +286,6 @@
 			"severity": "error",
 			"message": "no screenshot sets found",
 			"remediation": "Upload screenshots for at least one required device size in App Store Connect"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "advertising"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "gambling"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "healthOrWellnessTopics"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "lootBox"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "messagingAndChat"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "parentalControls"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "ageAssurance"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "unrestrictedWebAccess"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "userGeneratedContent"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "alcoholTobaccoOrDrugUseOrReferences"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "contests"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "gamblingSimulated"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "gunsOrOtherWeapons"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "medicalOrTreatmentInformation"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "profanityOrCrudeHumor"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "sexualContentGraphicAndNudity"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "sexualContentOrNudity"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "horrorOrFearThemes"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "matureOrSuggestiveThemes"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "violenceCartoonOrFantasy"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "violenceRealistic"
-		},
-		{
-			"id": "age_rating.missing_field",
-			"severity": "error",
-			"message": "age rating field is missing",
-			"remediation": "Complete the age rating declaration in App Store Connect",
-			"field": "violenceRealisticProlongedGraphicOrSadistic"
 		},
 		{
 			"id": "legal.required.copyright",

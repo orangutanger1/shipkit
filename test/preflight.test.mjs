@@ -3,6 +3,7 @@
 // costs a release cycle. Pure predicates only: no network, no asc, no fixtures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { liveAsc } from './fixtures/live.mjs';
 import {
 	COMPLIANCE_CODE_KEY,
 	levelOf,
@@ -79,6 +80,19 @@ test('age rating: a fully answered questionnaire has no gaps', () => {
 test('age rating: unanswered questions are named, overrides are not', () => {
 	const gaps = ageRatingGaps(ageRating({ gambling: null, contests: 'NONE', koreaAgeRatingOverride: null }));
 	assert.deepEqual(gaps, ['gambling']);
+});
+
+// Both payloads below are the captured ones, taken from the same app minutes
+// apart: before `asc age-rating edit --all-none` the declaration comes back
+// carrying only the three override fields, and after it all 23 questions appear.
+// Reading the first as "no declaration at all" sent people looking for a record
+// that was there the whole time.
+test('age rating: a questionnaire nobody has answered reads as unstarted, not missing', () => {
+	assert.equal(ageRatingGaps(liveAsc('age-rating-view-unanswered')), 'unstarted');
+});
+
+test('age rating: the answered questionnaire Apple returns has no gaps', () => {
+	assert.deepEqual(ageRatingGaps(liveAsc('age-rating-view')), []);
 });
 
 test('age rating: a missing declaration is distinct from an incomplete one', () => {

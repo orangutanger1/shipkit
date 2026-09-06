@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fakeBins, fakeHome, inDir, repo, setBin, writeFiles } from './fixtures/cmd.mjs';
+import { liveAsc } from './fixtures/live.mjs';
 
 await fakeHome();
 await fakeBins(['asc']);
@@ -115,13 +116,46 @@ test('validate: an unauthenticated asc skips rather than failing the version', a
 });
 
 test('age rating: an app with no declaration at all is a different failure from an incomplete one', async () => {
-	setBin('asc', [['age-rating view', { out: { data: { attributes: {} } } }]]);
+	// No `attributes` at all: the read came back without a declaration in it.
+	// An empty `attributes` object is a different thing — see the unstarted test.
+	setBin('asc', [['age-rating view', { out: { data: null } }]]);
 	const none = only(await rowsOf((r) => live.checkAgeRating(r, '111')), 'age rating');
 	assert.match(none.detail, /no age rating declaration/);
 
 	setBin('asc', [['age-rating view', { out: { data: { attributes: { violence: 'NONE', gambling: null } } } }]]);
 	const gaps = only(await rowsOf((r) => live.checkAgeRating(r, '111')), 'age rating');
 	assert.match(gaps.detail, /unanswered: gambling/);
+});
+
+// The payload asc really returns for an app whose questionnaire is untouched.
+// It used to be reported as "app 111 has no age rating declaration", which sends
+// the reader looking in App Store Connect for a record that is already there.
+test('age rating: the real untouched declaration says the questionnaire is unanswered', async () => {
+	setBin('asc', [['age-rating view', { out: liveAsc('age-rating-view-unanswered') }]]);
+	const row = only(await rowsOf((r) => live.checkAgeRating(r, '111')), 'age rating');
+	assert.equal(row.level, 'fail');
+	assert.match(row.detail, /has not been answered/);
+	assert.doesNotMatch(row.detail, /no age rating declaration/);
+});
+
+test('age rating: the real answered declaration passes', async () => {
+	setBin('asc', [['age-rating view', { out: liveAsc('age-rating-view') }]]);
+	const row = only(await rowsOf((r) => live.checkAgeRating(r, '111')), 'age rating');
+	assert.equal(row.level, 'ok');
+});
+
+// asc answers content rights in flat snake_case, not the JSON:API envelope the
+// rest of these commands use, and an unanswered app gets a null rather than a
+// missing key. Both halves are captured from the same app, before and after
+// `asc apps content-rights edit --uses-third-party-content=false`.
+test('content rights: the real payloads read as unanswered and then answered', async () => {
+	setBin('asc', [['apps content-rights view', { out: liveAsc('apps-content-rights-view-unanswered') }]]);
+	assert.match(only(await rowsOf((r) => live.checkContentRights(r, '111')), 'content rights').detail, /has not answered/);
+
+	setBin('asc', [['apps content-rights view', { out: liveAsc('apps-content-rights-view') }]]);
+	const answered = only(await rowsOf((r) => live.checkContentRights(r, '111')), 'content rights');
+	assert.equal(answered.level, 'ok');
+	assert.match(answered.detail, /DOES_NOT_USE_THIRD_PARTY_CONTENT/);
 });
 
 test('content rights: NOT_ANSWERED reads as unanswered, a real value as the answer', async () => {

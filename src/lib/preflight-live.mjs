@@ -350,6 +350,13 @@ export async function checkAgeRating(report, appId) {
 		);
 		return;
 	}
+	if (gaps === 'unstarted') {
+		report.fail(
+			'age rating',
+			`the age rating questionnaire has not been answered — App Store Connect returns the declaration with no questions in it until it is (\`asc age-rating edit --app ${appId} --all-none\`, then correct the answers that are not NONE)`,
+		);
+		return;
+	}
 	if (gaps.length) {
 		report.fail('age rating', `unanswered: ${gaps.join(', ')} — the questionnaire has to be complete before submission`);
 		return;

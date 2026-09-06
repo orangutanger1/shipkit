@@ -1,11 +1,11 @@
 {
-	"note": "Real responses, captured live. Every payload here was produced by the command below it against a real account — nothing in this directory is hand-written. Re-capture with scripts/recapture-live.mjs and commit the diff; a diff is Apple or RevenueCat changing the contract, which is exactly what these fixtures exist to notice. Credential identifiers (key ids, client ids, the config path) are replaced with REDACTED_* placeholders; no other field is edited.",
+	"note": "Real responses, captured live. Every payload here was produced by the command below it against a real account \u2014 nothing in this directory is hand-written. Re-capture with scripts/recapture-live.mjs and commit the diff; a diff is Apple or RevenueCat changing the contract, which is exactly what these fixtures exist to notice. Credential identifiers (key ids, client ids, the config path) are replaced with REDACTED_* placeholders; no other field is edited.",
 	"app": {
 		"name": "Shipkit Smoke 01",
 		"appId": "7096769842",
 		"bundleId": "com.example.smoke",
 		"version": "1.0",
-		"state": "PREPARE_FOR_SUBMISSION, never submitted — the empty-state fixture"
+		"state": "PREPARE_FOR_SUBMISSION, never submitted \u2014 the empty-state fixture"
 	},
 	"asc": {
 		"cliVersion": "2.5.0",
@@ -22,7 +22,7 @@
 			"apps-content-rights-view.json": "asc apps content-rights view --app 7096769842 --output json",
 			"versions-list.json": "asc versions list --app 7096769842 --platform IOS --limit 50 --output json",
 			"builds-list.json": "asc builds list --app 7096769842 --limit 5 --output json",
-			"validate.json": "asc validate --app 7096769842 --version 1.0 --platform IOS --output json (exit 1: it found 35 blockers)",
+			"validate.json": "asc validate --app 7096769842 --version 1.0 --platform IOS --output json (exit 1: it found 12 blockers, after the age rating and content rights answers below cleared 23 of the original 35)",
 			"status.json": "asc status --app 7096769842 --platform IOS --include app,builds,appstore,review --output json",
 			"subscriptions-list.json": "asc subscriptions list --app 7096769842 --paginate --output json",
 			"pricing-schedule-view.json": "asc pricing schedule view --app 7096769842 --output json",
@@ -32,16 +32,25 @@
 			"web-auth-status.json": "asc web auth status --output json",
 			"analytics-requests.json": "asc analytics requests --app 7096769842 --paginate --output json",
 			"metadata-keywords-audit.json": "asc metadata keywords audit --app 7096769842 --version 1.0 --output json",
-			"analytics-view.json": "asc analytics view --request-id <id> --date <day> --include-segments --paginate --output json, against a different, shipping app — Shipkit Smoke 01 has no analytics requests at all, so its own answer is the {\"data\": null} in analytics-requests.json"
+			"analytics-view.json": "asc analytics view --request-id <id> --date <day> --include-segments --paginate --output json, against a different, shipping app \u2014 Shipkit Smoke 01 has no analytics requests at all, so its own answer is the {\"data\": null} in analytics-requests.json",
+			"validate-35-blockers.json": "the same command before either answer was given \u2014 the untouched empty state, 35 blockers",
+			"age-rating-view-unanswered.json": "asc age-rating view --app 7096769842 --output json, before the questionnaire was answered: the declaration record exists and carries nothing but the three override fields",
+			"apps-content-rights-view-unanswered.json": "asc apps content-rights view --app 7096769842 --output json, before the answer: content_rights_declaration is null",
+			"apps-view-unanswered-content-rights.json": "asc apps view --id 7096769842 --output json, before the answer: attributes has no contentRightsDeclaration key at all \u2014 Apple omits it rather than sending null"
 		},
 		"errors": {
-			"pricing-current": "asc pricing current --app 7096769842 --output json exits 4 with no JSON at all: \"Error: pricing current: fetch manual prices: The specified resource does not exist: There is no resource of type 'null' with id '7096769842'\" — the app has never had availability configured. Kept as prose because there is no payload to keep."
+			"pricing-current": "asc pricing current --app 7096769842 --output json exits 4 with no JSON at all: \"Error: pricing current: fetch manual prices: The specified resource does not exist: There is no resource of type 'null' with id '7096769842'\" \u2014 the app has never had availability configured. Kept as prose because there is no payload to keep."
+		},
+		"writes": {
+			"note": "Two write commands were run against this app on 2026-09-05, which is why some payloads come in a before and an after. Both are the literal remedy for a preflight failure, and both were verified by re-reading afterwards.",
+			"age rating": "asc age-rating edit --app 7096769842 --all-none \u2014 exit 0, answered all 23 questions; the response is the full declaration",
+			"content rights": "asc apps content-rights edit --app 7096769842 --uses-third-party-content=false \u2014 exit 0. The immediately following `view` still answered null; a few seconds later it answered DOES_NOT_USE_THIRD_PARTY_CONTENT. App Store Connect is read-after-write eventually consistent, so a write followed by a verifying read can legitimately see the old value."
 		}
 	},
 	"revenuecat": {
 		"api": "v2",
 		"capturedAt": "2026-09-05",
-		"note": "A different, real project (Shipkit Smoke 01 has no RevenueCat side). Each list was fetched with limit=1 so the pagination envelope — next_page, object, url — is a real one rather than a null.",
+		"note": "A different, real project (Shipkit Smoke 01 has no RevenueCat side). Each list was fetched with limit=1 so the pagination envelope \u2014 next_page, object, url \u2014 is a real one rather than a null.",
 		"files": {
 			"projects.json": "GET /v2/projects",
 			"apps.json": "GET /v2/projects/<id>/apps?limit=1",

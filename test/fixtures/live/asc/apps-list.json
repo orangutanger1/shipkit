@@ -7,7 +7,8 @@
 				"name": "Shipkit Smoke 01",
 				"bundleId": "com.example.smoke",
 				"sku": "shipkit-smoke-01",
-				"primaryLocale": "en-US"
+				"primaryLocale": "en-US",
+				"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"
 			},
 			"relationships": {
 				"accessibilityDeclarations": {

@@ -153,17 +153,29 @@ export function euTraderRequired(locales) {
 const AGE_RATING_IGNORED = /override|kidsAgeBand|^(type|id|data|links|relationships)$/i;
 
 /**
+ * Three answers, because Apple gives three. An app that has never opened the
+ * questionnaire still has a declaration record, and `age-rating view` returns it
+ * carrying nothing but the three override fields — no question keys at all.
+ * Answering it (`asc age-rating edit --app ID --all-none`) makes all 23 appear.
+ * So "the record has no questions in it" means unanswered, not missing, and the
+ * two want different sentences from the caller.
+ *
  * @param {Json|undefined} payload
- * @returns {null|string[]} null when the app has no declaration at all, otherwise
- * the unanswered question names — `[]` means the questionnaire is complete.
+ * @returns {null|'unstarted'|string[]} null when there is no declaration record
+ * at all, `'unstarted'` when the record exists with no question answered, and
+ * otherwise the unanswered question names — `[]` means the questionnaire is complete.
  */
 export function ageRatingGaps(payload) {
 	const obj = isJsonObject(payload) ? payload : null;
 	const data = isJsonObject(obj?.data) ? obj.data : null;
-	const attrs = data?.attributes ?? obj?.attributes ?? data ?? payload;
+	// Only an `attributes` object proves the declaration was actually returned;
+	// a bare envelope is the shape of a payload we could not read, not of an
+	// app that has left the questionnaire alone.
+	const declared = data?.attributes ?? obj?.attributes;
+	const attrs = declared ?? data ?? payload;
 	if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return null;
 	const questions = Object.keys(attrs).filter((k) => !AGE_RATING_IGNORED.test(k));
-	if (!questions.length) return null;
+	if (!questions.length) return isJsonObject(declared) ? 'unstarted' : null;
 	return questions.filter((k) => attrs[k] === null || attrs[k] === undefined || attrs[k] === '');
 }
 
