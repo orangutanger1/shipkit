@@ -7,6 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeBins, fakeHome, json, repo, setBin, withFetch } from './fixtures/cmd.mjs';
+import { LIVE_APP, liveAsc } from './fixtures/live.mjs';
 import { collectRow, errored, liveContext, pool, sunsetReason } from '../src/lib/portfolio-probes.mjs';
 
 await fakeHome();
@@ -119,7 +120,19 @@ test('the revenue probe shows no revenue when the metrics endpoint answers with 
 
 /* ------------------------------------------------------------- ads ------- */
 
+// The payload is the captured one, not a hand-written one: asc calls the field
+// `org_id`, and reading `active.org` instead meant a fully configured account
+// probed as "no ads.orgId" — silently, with a plausible message.
 test('the ads probe resolves the org from the account when cfg and the environment name none', async () => {
+	setBin('asc', [
+		['ads auth status', { out: liveAsc('ads-auth-status') }],
+		['ads reports preset', { out: { data: { reportingDataResponse: { row: [] } } } }],
+	]);
+	const row = await ctx().adsFor({ ads: {} });
+	assert.equal(row.org, LIVE_APP.adsOrgId);
+});
+
+test('the ads probe still reads the camelCase org spellings a future asc might use', async () => {
 	setBin('asc', [
 		['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { orgId: 'orgB' } } }],
 		['ads reports preset', { out: { data: { reportingDataResponse: { row: [] } } } }],

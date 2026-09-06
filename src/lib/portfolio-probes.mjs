@@ -28,7 +28,7 @@ import { memo, settle } from './util.mjs';
 /** `asc versions list`, loosely. */
 /** @typedef {{data?: VersionRow[]}} AscVersionsPayload */
 /** `asc ads auth status`, loosely. */
-/** @typedef {{credentials?: unknown[], active?: {org?: string, orgId?: string}}} AdsAuthPayload */
+/** @typedef {{credentials?: unknown[], active?: {org_id?: string, org?: string, orgId?: string}}} AdsAuthPayload */
 /** RevenueCat v2 `/metrics/overview`, loosely. */
 /** @typedef {{metrics?: {id?: string, value?: unknown}[]}} RcMetricsPayload */
 /** One `ship.config.json`-backed app entry from the portfolio list. */
@@ -244,7 +244,8 @@ export function liveContext({ floor = DEFAULT_FLOOR, now = Date.now() } = {}) {
 		const creds = auth?.credentials ?? [];
 		if (!creds.length) return { ok: false };
 		const active = auth?.active ?? {};
-		return { ok: true, org: active.org ?? active.orgId ?? null };
+		// `org_id` is the key asc emits; the camel ones are belt and braces.
+		return { ok: true, org: active.org_id ?? active.org ?? active.orgId ?? null };
 	});
 	return {
 		floor,

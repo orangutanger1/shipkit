@@ -186,6 +186,18 @@ test('collectAds reports a null cpi when there are zero installs', async () => {
 	delete process.env.FAKE_ASC_MODE;
 });
 
+// The fake asc answers with the captured `ads auth status` payload, where the
+// active org is `active.org_id`. Reading `active.org` instead reported a fully
+// configured Apple Ads account as "credentials stored but no org id" and never
+// fetched a single spend row.
+test('collectAds reads the org id off the key asc actually emits', async () => {
+	process.env.FAKE_ASC_MODE = 'full';
+	const d = await collectAds({ cfg: {} });
+	assert.equal(d.org, '555');
+	assert.equal(d.campaigns, 2);
+	delete process.env.FAKE_ASC_MODE;
+});
+
 test('collectAds prefers ads.orgId from config over the ASC active org', async () => {
 	process.env.FAKE_ASC_MODE = 'full';
 	const d = await collectAds({ cfg: { ads: { orgId: 'cfg-org' } } });

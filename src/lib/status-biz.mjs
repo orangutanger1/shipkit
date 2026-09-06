@@ -88,7 +88,9 @@ export async function collectAds(ctx) {
 	if (!Array.isArray(credentials) || !credentials.length) return { configured: false, storage: auth.storage ?? null };
 
 	const active = objOrEmpty(auth.active);
-	const org = ctx.cfg.ads?.orgId ?? process.env.ASC_ADS_ORG_ID ?? active.org ?? active.orgId ?? null;
+	// asc names it `org_id` — snake, like the rest of its ads payload. The camel
+	// spellings are kept only in case a future asc changes its mind.
+	const org = ctx.cfg.ads?.orgId ?? process.env.ASC_ADS_ORG_ID ?? active.org_id ?? active.org ?? active.orgId ?? null;
 	if (!org) return { configured: true, org: null };
 
 	const report = await asc(
