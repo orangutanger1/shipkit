@@ -415,6 +415,20 @@ through this repo's composite action, so there is no tool install to copy and th
   Comments on one open issue **only** when the committed research actually
   changed, and one throttled locale never costs the others their refresh.
 
+Those four are templates, copied into app repos. `.github/workflows/contract.yml`
+is shipkit's own, and it is the only scheduled job here that talks to a live
+service: every Monday it re-runs `npm run contract`, which asks App Store Connect
+whether the shapes in `test/fixtures/live/` still exist. It compares field
+*paths*, never values, and it is deliberately not part of `npm run check` — a
+failure is not a broken commit, it is Apple having renamed something, so it files
+one issue rather than a red square nobody sees. Without `SHIP_CONTRACT_APP` and
+the `ASC_*` secrets it skips instead of failing, which is the expected state in a
+fork. Run it by hand the same way:
+
+```sh
+SHIP_CONTRACT_APP=<id> npm run contract -- --analytics-app <id-with-a-report-request>
+```
+
 Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `EXPO_TOKEN`,
 `REVENUECAT_V2_KEY`, and the `ASA_*` set when Search Ads is live.
 Optional repo variables: `ASC_VERSION`, `MAESTRO_VERSION`, `XCODE_VERSION` — set
