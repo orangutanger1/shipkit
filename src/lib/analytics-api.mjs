@@ -5,7 +5,7 @@
 // flat "forbidden for security reasons" rather than a 401 — so every failure
 // here names exactly what is missing instead of forwarding Apple's sentence or
 // asc's usage.
-import { mkdir, mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ASC, run as exec } from '../exec.mjs';
@@ -309,12 +309,31 @@ export async function collectSegments(appId, { from, to }, say) {
  * `say` is the caller's quiet-aware logger so `--json` output stays clean
  * without this module owning the flag.
  *
+ * The directory is removed on the way out. Every row has already been read into
+ * `byReport` by then, and leaving them behind put 1,197 copies of one account's
+ * CSVs in /tmp on the machine this was found on — a real export of real numbers,
+ * kept indefinitely by a command nobody thought of as writing to disk.
+ *
  * @param {SegmentRow[]} segments
  * @param {Say} say
- * @returns {Promise<{byReport: Record<string, Array<Record<string,string>>>, downloaded: number, dir: string}>}
+ * @returns {Promise<{byReport: Record<string, Array<Record<string,string>>>, downloaded: number}>}
  */
 export async function downloadSegments(segments, say) {
 	const dir = await mkdtemp(join(tmpdir(), 'ship-analytics-'));
+	try {
+		return await readSegments(segments, say, dir);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+
+/**
+ * @param {SegmentRow[]} segments
+ * @param {Say} say
+ * @param {string} dir
+ * @returns {Promise<{byReport: Record<string, Array<Record<string,string>>>, downloaded: number}>}
+ */
+async function readSegments(segments, say, dir) {
 	/** @type {Record<string, Array<Record<string,string>>>} */
 	const byReport = {};
 	let ok = 0;
@@ -337,5 +356,5 @@ export async function downloadSegments(segments, say) {
 			rows.push(...parseDelimited(await readFile(join(into, f), 'utf8')));
 		}
 	}
-	return { byReport, downloaded: ok, dir };
+	return { byReport, downloaded: ok };
 }

@@ -6,7 +6,7 @@
 // because each of them used to surface as a stack trace or an empty report
 // rather than a sentence naming what to do about it.
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -213,4 +213,15 @@ test('a segment that will not download is warned about, and the rest still land'
 	assert.match(log.warns[0], /segment bad did not download: HTTP 500 from Apple/);
 	assert.deepEqual(Object.keys(out.byReport), ['Downloads', 'Sessions'], 'rows stay grouped by report');
 	assert.deepEqual(out.byReport.Downloads, [{ Date: '2026-08-01', Downloads: '7' }], 'only the delimited file is read');
+});
+
+// Nobody thinks of `analytics pull` as a command that writes to disk, so nobody
+// noticed it keeping every CSV it ever downloaded: 1,197 directories of one
+// account's real numbers in /tmp on the machine this was found on.
+test('the downloaded CSVs do not outlive the command that read them', async () => {
+	setBin('asc', [['analytics download', { files: { 'report.csv': 'Date\tDownloads\n2026-08-01\t7\n' } }]]);
+	const before = (await readdir(tmpdir())).filter((f) => f.startsWith('ship-analytics-'));
+	await downloadSegments([seg('good', 'Downloads')], say());
+	const after = (await readdir(tmpdir())).filter((f) => f.startsWith('ship-analytics-'));
+	assert.deepEqual(after, before, 'every temp directory it made is gone again');
 });
