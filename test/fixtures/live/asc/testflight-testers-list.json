@@ -1,0 +1,12 @@
+{
+	"data": [],
+	"links": {
+		"self": "https://api.appstoreconnect.apple.com/v1/betaTesters?filter%5Bapps%5D=7096769842"
+	},
+	"meta": {
+		"paging": {
+			"total": 0,
+			"limit": 50
+		}
+	}
+}

@@ -1,0 +1,17 @@
+{
+	"storageBackend": "Config File",
+	"storageLocation": "/home/tester/.asc/config.json",
+	"warnings": [
+		"System keychain unavailable. Credentials stored in config file."
+	],
+	"credentials": [
+		{
+			"name": "tour",
+			"keyId": "REDACTED_KEY_ID",
+			"isDefault": true,
+			"storedIn": "config: /home/tester/.asc/config.json"
+		}
+	],
+	"environmentCredentialsProvided": false,
+	"environmentCredentialsComplete": false
+}

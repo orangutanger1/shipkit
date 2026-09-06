@@ -1,0 +1,24 @@
+{
+	"app": {
+		"id": "7096769842",
+		"bundleId": "com.example.smoke",
+		"name": "Shipkit Smoke 01"
+	},
+	"summary": {
+		"health": "red",
+		"nextAction": "Resolve blocker: No builds found for this app",
+		"blockers": [
+			"No builds found for this app"
+		],
+		"platform": "IOS"
+	},
+	"builds": {},
+	"appstore": {
+		"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+		"version": "1.0",
+		"state": "PREPARE_FOR_SUBMISSION",
+		"platform": "IOS",
+		"createdDate": "2026-09-05T15:13:32-07:00"
+	},
+	"review": {}
+}

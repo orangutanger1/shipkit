@@ -1,0 +1,19 @@
+{
+	"items": [
+		{
+			"created_at": 1786822135928,
+			"display_name": "The standard set of packages",
+			"id": "ofrng33c9f1895d",
+			"is_current": true,
+			"lookup_key": "default",
+			"metadata": null,
+			"object": "offering",
+			"paywall_id": null,
+			"project_id": "proj86a918c3",
+			"state": "active"
+		}
+	],
+	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/offerings?starting_after=ofrng33c9f1895d&limit=1",
+	"object": "list",
+	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/offerings"
+}

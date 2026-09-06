@@ -1,0 +1,21 @@
+{
+	"storage": "Config File",
+	"active": {
+		"profile": "glovebox",
+		"source": "default Ads profile",
+		"org_id": "96319436",
+		"org_id_source": "Ads profile org_id"
+	},
+	"credentials": [
+		{
+			"name": "glovebox",
+			"client_id": "REDACTED_CLIENT_ID",
+			"team_id": "REDACTED_TEAM_ID",
+			"key_id": "REDACTED_KEY_ID",
+			"org_id": "96319436",
+			"default": true,
+			"source": "config",
+			"validated": true
+		}
+	]
+}

@@ -1,0 +1,36 @@
+{
+	"appId": "7096769842",
+	"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+	"versionString": "1.0",
+	"summary": {
+		"errors": 0,
+		"warnings": 0,
+		"infos": 1,
+		"blocking": 0
+	},
+	"locales": [
+		{
+			"locale": "en-US",
+			"versionLocalizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
+			"appInfoLocalizationId": "c1ab14e8-d517-42f1-8d99-2d023764c77c",
+			"keywordCount": 0,
+			"usedBytes": 0,
+			"remainingBytes": 100,
+			"name": "Shipkit Smoke 01",
+			"errors": 0,
+			"warnings": 0,
+			"infos": 1
+		}
+	],
+	"checks": [
+		{
+			"id": "metadata.keywords.underfilled",
+			"severity": "info",
+			"message": "keyword field leaves 100 characters unused",
+			"remediation": "Consider using more of the keyword budget if the missing space is intentional and safe",
+			"locale": "en-US",
+			"field": "keywords",
+			"remainingBytes": 100
+		}
+	]
+}

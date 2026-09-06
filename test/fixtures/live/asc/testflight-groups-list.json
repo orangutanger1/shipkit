@@ -1,0 +1,12 @@
+{
+	"data": [],
+	"links": {
+		"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/betaGroups"
+	},
+	"meta": {
+		"paging": {
+			"total": 0,
+			"limit": 50
+		}
+	}
+}

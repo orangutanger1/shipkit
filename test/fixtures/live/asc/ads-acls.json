@@ -1,0 +1,18 @@
+{
+	"data": [
+		{
+			"orgName": "Example Org LLC",
+			"orgId": 96319436,
+			"currency": "USD",
+			"timeZone": "America/Los_Angeles",
+			"paymentModel": "PAYG",
+			"roleNames": [
+				"API Campaign Manager"
+			],
+			"parentOrgId": null,
+			"displayName": "Example Org LLC"
+		}
+	],
+	"pagination": null,
+	"error": null
+}

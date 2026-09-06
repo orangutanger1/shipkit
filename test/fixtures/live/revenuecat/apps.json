@@ -1,0 +1,23 @@
+{
+	"items": [
+		{
+			"app_store": {
+				"app_store_connect_api_key_configured": true,
+				"app_store_connect_vendor_number": null,
+				"bundle_id": "com.example.6f32673f",
+				"custom_url_scheme": "rc-177ecfc919",
+				"subscription_key_configured": true
+			},
+			"created_at": 1786822252897,
+			"custom_url_scheme": "rc-177ecfc919",
+			"id": "appf9ec2a7a16",
+			"name": "Demo App",
+			"object": "app",
+			"project_id": "proj86a918c3",
+			"type": "app_store"
+		}
+	],
+	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/apps?starting_after=appf9ec2a7a16&limit=1",
+	"object": "list",
+	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/apps"
+}

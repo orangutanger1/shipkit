@@ -1,0 +1,16 @@
+{
+	"items": [
+		{
+			"created_at": 1786822135688,
+			"display_name": "Demo Pro",
+			"id": "entl87d0d98cc6",
+			"lookup_key": "Demo Pro",
+			"object": "entitlement",
+			"project_id": "proj86a918c3",
+			"state": "inactive"
+		}
+	],
+	"next_page": "https://api.revenuecat.com/v2/projects/proj86a918c3/entitlements?starting_after=entl87d0d98cc6&limit=1",
+	"object": "list",
+	"url": "https://api.revenuecat.com/v2/projects/proj86a918c3/entitlements"
+}

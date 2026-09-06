@@ -1,0 +1,15 @@
+{
+	"items": [
+		{
+			"created_at": 1786822132024,
+			"icon_url": "https://www.appatar.io/com.example.6f32673f/small",
+			"icon_url_large": "https://www.appatar.io/com.example.6f32673f/large",
+			"id": "proj86a918c3",
+			"name": "Demo Project",
+			"object": "project"
+		}
+	],
+	"next_page": null,
+	"object": "list",
+	"url": "https://api.revenuecat.com/v2/projects"
+}

@@ -1,0 +1,102 @@
+{
+	"data": [
+		{
+			"type": "appStoreVersions",
+			"id": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+			"attributes": {
+				"platform": "IOS",
+				"versionString": "1.0",
+				"appStoreState": "PREPARE_FOR_SUBMISSION",
+				"appVersionState": "PREPARE_FOR_SUBMISSION",
+				"createdDate": "2026-09-05T15:13:32-07:00",
+				"releaseType": "AFTER_APPROVAL"
+			},
+			"relationships": {
+				"appStoreVersionLocalizations": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreVersionLocalizations",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreVersionLocalizations"
+					}
+				},
+				"build": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/build",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/build"
+					}
+				},
+				"appStoreVersionPhasedRelease": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreVersionPhasedRelease",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreVersionPhasedRelease"
+					}
+				},
+				"gameCenterAppVersion": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/gameCenterAppVersion",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/gameCenterAppVersion"
+					}
+				},
+				"routingAppCoverage": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/routingAppCoverage",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/routingAppCoverage"
+					}
+				},
+				"appStoreReviewDetail": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreReviewDetail",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreReviewDetail"
+					}
+				},
+				"appStoreVersionSubmission": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreVersionSubmission",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreVersionSubmission"
+					}
+				},
+				"appClipDefaultExperience": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appClipDefaultExperience",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appClipDefaultExperience"
+					}
+				},
+				"appStoreVersionExperiments": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreVersionExperiments",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreVersionExperiments"
+					}
+				},
+				"appStoreVersionExperimentsV2": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/appStoreVersionExperimentsV2",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/appStoreVersionExperimentsV2"
+					}
+				},
+				"customerReviews": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/customerReviews",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/customerReviews"
+					}
+				},
+				"alternativeDistributionPackage": {
+					"links": {
+						"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/relationships/alternativeDistributionPackage",
+						"related": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1/alternativeDistributionPackage"
+					}
+				}
+			},
+			"links": {
+				"self": "https://api.appstoreconnect.apple.com/v1/appStoreVersions/e642fe6f-e3f3-4fc5-8928-133b674637d1"
+			}
+		}
+	],
+	"links": {
+		"self": "https://api.appstoreconnect.apple.com/v1/apps/7096769842/appStoreVersions?filter%5Bplatform%5D=IOS&limit=50"
+	},
+	"meta": {
+		"paging": {
+			"total": 1,
+			"limit": 50
+		}
+	}
+}

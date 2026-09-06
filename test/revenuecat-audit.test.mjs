@@ -121,66 +121,66 @@ const rowOf = (rows, name) => rows.find((r) => r.name === name);
 
 test('an app typed "ios", not "app_store", is still recognised as the store app', async () => {
 	const fetch = route({
-		apps: [{ id: 'a1', type: 'ios', app_store: { bundle_id: 'com.demo.app' } }],
+		apps: [{ id: 'a1', type: 'ios', app_store: { bundle_id: 'com.example.4829f691' } }],
 		entitlements: [{ id: 'e1', lookup_key: 'pro' }],
 		offerings: [{ id: 'o1', lookup_key: 'default', is_current: true }],
 		packages: [{ id: 'pk1' }],
 		products: [{ id: 'p1', app_id: 'a1' }],
 	});
 	const { auditProject } = await freshRcKeyed();
-	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.demo.app', revenuecat: { entitlement: 'pro' } }, PROJECT));
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: { entitlement: 'pro' } }, PROJECT));
 	assert.equal(rowOf(rows, 'app_store app').level, 'ok');
 });
 
 test('a bundle id RevenueCat disagrees with is a hard failure naming both sides', async () => {
 	const fetch = route({
-		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.other.app' } }],
+		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.example.ed6f9a1c' } }],
 		offerings: [{ id: 'o1', lookup_key: 'default', is_current: true }],
 		packages: [{ id: 'pk1' }],
 		products: [{ id: 'p1', app_id: 'a1' }],
 	});
 	const { auditProject } = await freshRcKeyed();
-	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.demo.app', revenuecat: {} }, PROJECT));
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: {} }, PROJECT));
 	const row = rowOf(rows, 'bundle id');
 	assert.equal(row.level, 'fail');
-	assert.match(row.detail, /com.other.app/);
-	assert.match(row.detail, /com.demo.app/);
+	assert.match(row.detail, /com.example.ed6f9a1c/);
+	assert.match(row.detail, /com.example.4829f691/);
 });
 
 test('an unset entitlement is a warning, not a failure — nothing to check yet', async () => {
 	const fetch = route({
-		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.demo.app' } }],
+		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.example.4829f691' } }],
 		offerings: [{ id: 'o1', lookup_key: 'default', is_current: true }],
 		packages: [{ id: 'pk1' }],
 		products: [{ id: 'p1', app_id: 'a1' }],
 	});
 	const { auditProject } = await freshRcKeyed();
-	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.demo.app', revenuecat: {} }, PROJECT));
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: {} }, PROJECT));
 	assert.equal(rowOf(rows, 'entitlement').level, 'warn');
 });
 
 test('an entitlement configured by RevenueCat id, not lookup key, still resolves', async () => {
 	const fetch = route({
-		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.demo.app' } }],
+		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.example.4829f691' } }],
 		entitlements: [{ id: 'ent_pro', lookup_key: 'unrelated_key' }],
 		offerings: [{ id: 'o1', lookup_key: 'default', is_current: true }],
 		packages: [{ id: 'pk1' }],
 		products: [{ id: 'p1', app_id: 'a1' }],
 	});
 	const { auditProject } = await freshRcKeyed();
-	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.demo.app', revenuecat: { entitlement: 'ent_pro' } }, PROJECT));
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: { entitlement: 'ent_pro' } }, PROJECT));
 	assert.equal(rowOf(rows, 'entitlement').level, 'ok');
 });
 
 test('products nobody attached to an app are a warning that counts them', async () => {
 	const fetch = route({
-		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.demo.app' } }],
+		apps: [{ id: 'a1', type: 'app_store', app_store: { bundle_id: 'com.example.4829f691' } }],
 		offerings: [{ id: 'o1', lookup_key: 'default', is_current: true }],
 		packages: [{ id: 'pk1' }],
 		products: [{ id: 'p1', app_id: 'a1' }, { id: 'p2' }],
 	});
 	const { auditProject } = await freshRcKeyed();
-	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.demo.app', revenuecat: {} }, PROJECT));
+	const rows = await withFetch(fetch, () => auditProject({ bundleId: 'com.example.4829f691', revenuecat: {} }, PROJECT));
 	const row = rowOf(rows, 'products');
 	assert.equal(row.level, 'warn');
 	assert.match(row.detail, /1 not attached to an app/);

@@ -1,0 +1,54 @@
+{
+	"note": "Real responses, captured live. Every payload here was produced by the command below it against a real account — nothing in this directory is hand-written. Re-capture with scripts/recapture-live.mjs and commit the diff; a diff is Apple or RevenueCat changing the contract, which is exactly what these fixtures exist to notice. Credential identifiers (key ids, client ids, the config path) are replaced with REDACTED_* placeholders; no other field is edited.",
+	"app": {
+		"name": "Shipkit Smoke 01",
+		"appId": "7096769842",
+		"bundleId": "com.example.smoke",
+		"version": "1.0",
+		"state": "PREPARE_FOR_SUBMISSION, never submitted — the empty-state fixture"
+	},
+	"asc": {
+		"cliVersion": "2.5.0",
+		"capturedAt": "2026-09-05",
+		"files": {
+			"auth-status.json": "asc auth status --output json",
+			"ads-auth-status.json": "asc ads auth status --output json",
+			"ads-acls.json": "asc ads acls --output json",
+			"ads-me.json": "asc ads me --output json",
+			"apps-list.json": "asc apps list --bundle-id com.example.smoke --limit 200 --output json",
+			"apps-view.json": "asc apps view --id 7096769842 --output json",
+			"app-tags-list.json": "asc app-tags list --app 7096769842 --output json",
+			"age-rating-view.json": "asc age-rating view --app 7096769842 --output json",
+			"apps-content-rights-view.json": "asc apps content-rights view --app 7096769842 --output json",
+			"versions-list.json": "asc versions list --app 7096769842 --platform IOS --limit 50 --output json",
+			"builds-list.json": "asc builds list --app 7096769842 --limit 5 --output json",
+			"validate.json": "asc validate --app 7096769842 --version 1.0 --platform IOS --output json (exit 1: it found 35 blockers)",
+			"status.json": "asc status --app 7096769842 --platform IOS --include app,builds,appstore,review --output json",
+			"subscriptions-list.json": "asc subscriptions list --app 7096769842 --paginate --output json",
+			"pricing-schedule-view.json": "asc pricing schedule view --app 7096769842 --output json",
+			"product-pages-custom-pages-list.json": "asc product-pages custom-pages list --app 7096769842 --paginate --output json",
+			"testflight-groups-list.json": "asc testflight groups list --app 7096769842 --output json",
+			"testflight-testers-list.json": "asc testflight testers list --app 7096769842 --output json",
+			"web-auth-status.json": "asc web auth status --output json",
+			"analytics-requests.json": "asc analytics requests --app 7096769842 --paginate --output json",
+			"metadata-keywords-audit.json": "asc metadata keywords audit --app 7096769842 --version 1.0 --output json",
+			"analytics-view.json": "asc analytics view --request-id <id> --date <day> --include-segments --paginate --output json, against a different, shipping app — Shipkit Smoke 01 has no analytics requests at all, so its own answer is the {\"data\": null} in analytics-requests.json"
+		},
+		"errors": {
+			"pricing-current": "asc pricing current --app 7096769842 --output json exits 4 with no JSON at all: \"Error: pricing current: fetch manual prices: The specified resource does not exist: There is no resource of type 'null' with id '7096769842'\" — the app has never had availability configured. Kept as prose because there is no payload to keep."
+		}
+	},
+	"revenuecat": {
+		"api": "v2",
+		"capturedAt": "2026-09-05",
+		"note": "A different, real project (Shipkit Smoke 01 has no RevenueCat side). Each list was fetched with limit=1 so the pagination envelope — next_page, object, url — is a real one rather than a null.",
+		"files": {
+			"projects.json": "GET /v2/projects",
+			"apps.json": "GET /v2/projects/<id>/apps?limit=1",
+			"products.json": "GET /v2/projects/<id>/products?limit=1",
+			"offerings.json": "GET /v2/projects/<id>/offerings?limit=1",
+			"entitlements.json": "GET /v2/projects/<id>/entitlements?limit=1",
+			"metrics.json": "GET /v2/projects/<id>/metrics/overview"
+		}
+	}
+}
