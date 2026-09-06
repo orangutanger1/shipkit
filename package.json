@@ -20,7 +20,7 @@
 	],
 	"scripts": {
 		"test": "node --test test/*.test.mjs",
-		"test:c8": "c8 --check-coverage --lines=99.75 --statements=99.75 --functions=99.63 --branches=94.82 --reporter=text --reporter=json --include 'src/**' --include 'bin/**' node --test test/*.test.mjs",
+		"test:c8": "c8 --check-coverage --lines=99.75 --statements=99.75 --functions=99.63 --branches=94.84 --reporter=text --reporter=json --include 'src/**' --include 'bin/**' node --test test/*.test.mjs",
 		"lint": "npx --yes oxlint@latest src bin",
 		"typecheck": "tsc --noEmit",
 		"metrics": "node scripts/metrics.mjs",
