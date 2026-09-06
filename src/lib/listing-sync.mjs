@@ -341,6 +341,17 @@ function failureList(payload) {
 	return found.filter(Boolean);
 }
 
+/** asc's own sentence for a rejected apply, ready to append to a one-line message.
+ * Its payload carries the reason (`actions[].error`); its stderr usually does not.
+ * @param {{data: Json|null, stderr: string}} res
+ * @returns {string}
+ */
+function failureDetail(res) {
+	const failures = failureList(res.data);
+	if (failures.length) return `:\n${failures.map((f) => `  ${f}`).join('\n')}`;
+	return res.stderr ? `:\n${stderrTail(res.stderr, { lines: 4 })}` : '';
+}
+
 /**
  * @param {SubCtx} ctx
  * @returns {Promise<number>}
@@ -385,20 +396,22 @@ export async function apply({ flags }) {
 		return 0;
 	}
 
-	// Two passes, always. On a fresh version pass 1 creates the empty localizations
-	// and then reports "entity with locale already exists" for the same locales it
-	// just made; pass 2 is the one that actually fills the fields. Pass 1 may
-	// legitimately exit non-zero on that noise, so it warns; pass 2 must exit clean
-	// — a swallowed failure here is how a release reports success over metadata
-	// that never landed.
+	// Two passes. The first is meant to create localizations a fresh version does
+	// not have yet, the second to fill them — but that sequence has never been
+	// observed. What has: against an app whose localizations already exist, pass 1
+	// applies everything and pass 2 plans `adds: []` and does nothing. So pass 1
+	// only warns, and pass 2 is what the exit status is taken from.
+	//
+	// What pass 2 cannot do is rescue a field Apple refuses. `whatsNew` on a first
+	// version with no build comes back "Attribute 'whatsNew' cannot be edited at
+	// this time", and Apple rejects the whole localization PATCH over it — all six
+	// other fields with it. Retrying is identical, so the failure has to be
+	// readable rather than retried: the line below is asc's own sentence.
 	step('apply pass 1/2');
 	const pass1 = await ascMutate(applyArgs);
-	if (!pass1.ok)
-		warn(`apply pass 1 exited ${pass1.code} — pass 2 decides${pass1.stderr ? `:\n${stderrTail(pass1.stderr, { lines: 4 })}` : ''}`);
+	if (!pass1.ok) warn(`apply pass 1 exited ${pass1.code} — pass 2 decides${failureDetail(pass1)}`);
 	step('apply pass 2/2');
 	const res = await ascMutate(applyArgs);
-	if (!res.ok)
-		throw new ShipError(`metadata apply pass 2 exited ${res.code}`, { hint: stderrTail(res.stderr) });
 
 	const reportDir = join(cfg.paths.reports, 'metadata-apply');
 	await mkdir(reportDir, { recursive: true });
@@ -409,9 +422,17 @@ export async function apply({ flags }) {
 	note(reportFile.replace(`${cfg.root}/`, ''));
 
 	const failures = failureList(res.data);
-	if (failures.length) {
+	if (failures.length || !res.ok) {
 		for (const f of failures) process.stdout.write(`  ${c.red('fail')} ${f}\n`);
-		throw new ShipError(`${failures.length} localization${failures.length === 1 ? '' : 's'} failed to apply`, { hint: `full payload: ${reportFile}` });
+		// A partial apply is the normal shape of this failure: pass 1 wrote the
+		// app-info scope before the version scope was refused, so the listing is
+		// half pushed and the report is the only record of which half.
+		throw new ShipError(
+			failures.length
+				? `${failures.length} localization${failures.length === 1 ? '' : 's'} failed to apply — the rest of the listing may already be live`
+				: `metadata apply pass 2 exited ${res.code}`,
+			{ hint: failures.length ? `full payload: ${reportFile}` : stderrTail(res.stderr) },
+		);
 	}
 
 	good(`metadata applied to ${cfg.name} ${version}`);

@@ -1,0 +1,53 @@
+{
+	"appId": "7096769842",
+	"appInfoId": "652de49c-3217-4242-89ea-68278b6e8cfe",
+	"version": "1.0",
+	"versionId": "e642fe6f-e3f3-4fc5-8928-133b674637d1",
+	"dir": "/tmp/repo/store",
+	"dryRun": false,
+	"includes": [
+		"localizations"
+	],
+	"adds": [
+		{
+			"key": "version:1.0:en-US:whatsNew",
+			"scope": "version",
+			"locale": "en-US",
+			"version": "1.0",
+			"field": "whatsNew",
+			"reason": "field exists locally but not remotely",
+			"to": "First test listing."
+		}
+	],
+	"updates": [],
+	"deletes": [],
+	"apiCalls": [
+		{
+			"operation": "update_localization",
+			"scope": "version",
+			"count": 1
+		}
+	],
+	"actions": [
+		{
+			"scope": "version",
+			"locale": "en-US",
+			"version": "1.0",
+			"action": "update",
+			"status": "failed",
+			"localizationId": "78ae834d-eb59-41f6-81a4-8616f8e43b9c",
+			"error": "The request cannot be fulfilled because of the state of another resource.: Attribute 'whatsNew' cannot be edited at this time",
+			"desiredFields": {
+				"description": "Shipkit Smoke 01 exists so that the shipkit CLI can run its write paths against a real App Store Connect record without touching an app anyone depends on. It is never submitted for review and never released. Everything in this listing is placeholder text captured for testing purposes.",
+				"keywords": "release,metadata,connect,automation,cli,verify,harness",
+				"marketingUrl": "https://example.com",
+				"promotionalText": "Placeholder listing for shipkit write-path verification.",
+				"supportUrl": "https://example.com/support",
+				"whatsNew": "First test listing."
+			}
+		}
+	],
+	"total": 1,
+	"failed": 1,
+	"failureArtifactPath": ".asc/reports/metadata-apply/failures-000.json"
+}

@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { calls, capture, fakeBins, fakeHome, inDir, repo, resetCalls, setBin, writeFiles } from './fixtures/cmd.mjs';
+import { liveAsc } from './fixtures/live.mjs';
 
 await fakeHome();
 await fakeBins(['asc']);
@@ -100,6 +101,35 @@ test('apply lints, stages, checks the version state and pushes twice', async () 
 	assert.match(out, /apply pass 2\/2/);
 	assert.match(out, /metadata applied to Demo 1.2.0/);
 	assert.equal((await calls()).filter((call) => call.args.includes('apply') && !call.args.includes('--dry-run')).length, 2);
+});
+
+// The payload is the one asc really answered when `ship meta apply` was first
+// run against a live app: Apple refused the whole version-localization PATCH
+// because one of its six fields, whatsNew, is not editable on a first version
+// with no build. Both passes fail identically — a second attempt cannot make
+// Apple change its mind — and the app-info scope of pass 1 had already landed,
+// so the operator needs the sentence, not the exit code.
+test('an apply Apple refuses reports why, and says the listing is now half applied', async () => {
+	ascOk([
+		['metadata apply .*--dry-run', { out: PLAN }],
+		['metadata apply', { out: liveAsc('metadata-apply-whatsnew-rejected'), code: 1 }],
+	]);
+	const dir = await metaRepo();
+	await assert.rejects(() => meta(['apply'], { dir }), /failed to apply — the rest of the listing may already be live/);
+});
+
+test('the refusal Apple gives is printed on both passes, not just the second', async () => {
+	ascOk([
+		['metadata apply .*--dry-run', { out: PLAN }],
+		['metadata apply', { out: liveAsc('metadata-apply-whatsnew-rejected'), code: 1 }],
+	]);
+	const dir = await metaRepo();
+	await resetCalls();
+	// `meta()` loses the output when the command throws, and the point here is
+	// what was printed on the way to the throw.
+	const { out } = await capture(() => inDir(dir, () => run({ args: ['apply'], flags: {} }).catch(() => null)));
+	assert.match(out, /Attribute 'whatsNew' cannot be edited at this time/);
+	assert.match(out, /pass 1 exited 1/);
 });
 
 test('apply stops before the push under --dry-run', async () => {
