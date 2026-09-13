@@ -7,7 +7,7 @@
 // The validate gate before submission is the second half: `asc validate` runs
 // the same checks review does and hands back an ordered remediation plan, which
 // is strictly cheaper than a rejection three days later.
-import { loadConfig, requireAppId, resolveVersion } from '../config.mjs';
+import { loadConfig, readExpoConfig, requireAppId, resolveVersion } from '../config.mjs';
 import { asc, ascMutate, eas, isDryRun } from '../exec.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
 import { strOf } from '../lib/util.mjs';
@@ -64,15 +64,23 @@ const buildLabel = (b) => {
 };
 
 /**
- * Wait for the newest build to reach VALID.
+ * Wait for the build we just uploaded to reach VALID.
  * Returns the build row so the caller can hand its id to `asc review submit`.
+ *
+ * `buildNumber` is the one from app.json, which `ship build` (via EAS
+ * autoIncrement) wrote before uploading. It matters because a fresh upload
+ * takes Apple a few minutes to even list: polling "the newest build" in that
+ * window finds the previous VALID one and submits it instead — which is how
+ * 1.2.1 went to review on build 30 with build 32 still processing. With the
+ * number pinned, a build that is not listed yet is "not yet", not "done".
  */
 /**
  * @param {string} appId
  * @param {number} timeoutSec
+ * @param {string|null} buildNumber
  * @returns {Promise<any>}
  */
-async function waitForProcessing(appId, timeoutSec) {
+async function waitForProcessing(appId, timeoutSec, buildNumber) {
 	const deadline = Date.now() + timeoutSec * 1000;
 	let last = 'unknown';
 	let attempt = 0;
@@ -84,10 +92,12 @@ async function waitForProcessing(appId, timeoutSec) {
 			allowFail: true,
 		});
 		const builds = listOf(payload);
-		const newest = builds[0];
+		const newest = buildNumber
+			? builds.find((b) => String(attrs(b).version ?? attrs(b).buildNumber ?? '') === buildNumber)
+			: builds[0];
 
 		if (!newest) {
-			last = 'no builds returned';
+			last = buildNumber ? `build ${buildNumber} not listed yet` : 'no builds returned';
 		} else {
 			last = String(attrs(newest).processingState ?? 'unknown');
 			if (last === 'VALID') {
@@ -264,7 +274,10 @@ export async function run({ args, flags }) {
 	if (dry) {
 		note(`dry run — would poll \`asc builds list --app ${appId} --limit 5\` every ${POLL_MS / 1000}s until VALID`);
 	} else {
-		build = await waitForProcessing(appId, timeout);
+		const expected = strOf(flags.build) ? null : ((await readExpoConfig(cfg))?.ios?.buildNumber ?? null);
+		if (expected) info(`expecting build ${c.cyan(String(expected))} (app.json ios.buildNumber)`);
+		else warn('no ios.buildNumber in app.json — will take the newest listed build, which may not be the one just uploaded');
+		build = await waitForProcessing(appId, timeout, expected ? String(expected) : null);
 		summary.buildId = build?.id ?? null;
 	}
 
