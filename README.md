@@ -24,7 +24,7 @@ ship shots       screenshots: sizes · capture · render · verify · figma · p
 ship preflight   pre-submission readiness gate
 
 ship build       EAS production build (records the OTA baseline)
-ship ota         native-drift check, then eas update
+ship ota         native-drift + git check, then eas update; --rollback
 ship submit      upload + submit for review
 ship release     preflight → meta → build → submit, gated at every step
 
@@ -115,7 +115,12 @@ someone had to remember:
 - **`ship ota`** refuses when the native dependency graph or native Expo config
   keys drifted since the last `ship build`. Both `tour` and `idea6` recorded the
   same incident: an OTA against changed native deps breaks every installed client.
-  The baseline is `.asc/native-lock.json`, written by `ship build`.
+  The baseline is `.asc/native-lock.json`, written by `ship build`. It also
+  refuses uncommitted changes to tracked files under the app dir (the bundle is
+  the working tree; `--allow-dirty` overrides), appends the short sha to the
+  message, and logs every served update with its commit and group to
+  `.asc/ota-log.json` — commit that file. `ship ota --rollback [previous|<id>]`
+  republishes an earlier group from it and checks the branch serves it.
 - **`ship meta lint`** fails on `", "` in the keywords field (a space after each
   comma wastes one indexed character per term) and warns when a keyword is
   already covered by `name` or `subtitle` (Apple indexes those anyway, so the

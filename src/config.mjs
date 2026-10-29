@@ -13,8 +13,13 @@ import { checkAdsConfig } from './lib/asa.mjs';
 /** @typedef {{appId: string|null, profile: string|null, primaryLocale: string, platform: string}} AscConfig */
 /** The `eas` block: build/submit defaults; `projectId`/`owner` are EAS-account passthroughs `init` writes. */
 /** @typedef {{profile: string, platform: string, channel: string, environment: string, projectId?: string|null, owner?: string|null}} EasConfig */
-/** The `ota` block: every key here must reach the exported bundle before `ship ota` publishes. */
-/** @typedef {{requiredEnv: string[]}} OtaConfig */
+/**
+ * The `ota` block. `requiredEnv`: every key here must reach the exported bundle
+ * before `ship ota` publishes. `ignorePaths`: paths under the app dir whose
+ * uncommitted state never blocks a publish. `after`: a reminder printed, or a
+ * command run, once the update is served.
+ * @typedef {{requiredEnv: string[], ignorePaths: string[], after: string|{run: string}|null}} OtaConfig
+ */
 /** The `store` block: where staged listings and screenshots live. */
 /** @typedef {{dir: string, locales: string[]}} StoreConfig */
 /** The `shots` block: the screenshot design spec, relative to store.dir. */
@@ -80,7 +85,9 @@ const DEFAULTS = {
 	// in the EAS environment *and* inlined into the exported bundle before
 	// `ship ota` will publish. A key whose absence crashes the app (RevenueCat,
 	// analytics) belongs here, not in memory.
-	ota: { requiredEnv: [] },
+	// `ignorePaths` and `after` are the git gate's escape hatch and the
+	// post-publish hook; both are empty unless a repo opts in.
+	ota: { requiredEnv: [], ignorePaths: [], after: null },
 	store: { dir: 'store', locales: [] },
 	// `spec` is relative to store.dir and is absent in most repos: a repo that
 	// only uploads finished PNGs never loads it. Its presence is what turns on

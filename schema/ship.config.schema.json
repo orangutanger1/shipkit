@@ -120,6 +120,36 @@
 						"type": "string"
 					},
 					"description": "EXPO_PUBLIC_* keys that must be present in the EAS environment and inlined into the bundle before `ship ota` publishes. Keys whose absence crashes the app belong here."
+				},
+				"ignorePaths": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": [],
+					"description": "Paths under the app dir (git pathspecs) whose uncommitted or untracked state never blocks or warns on `ship ota` \u2014 research, docs, store assets kept beside the app."
+				},
+				"after": {
+					"description": "What to do once `ship ota` has confirmed the update is served: a string is printed as a reminder; {\"run\": \"<cmd>\"} runs in bash at the repo root with SHIP_OTA_ID, SHIP_OTA_GROUP, SHIP_OTA_COMMIT and SHIP_OTA_BRANCH set.",
+					"default": null,
+					"oneOf": [
+						{
+							"type": "null"
+						},
+						{
+							"type": "string"
+						},
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["run"],
+							"properties": {
+								"run": {
+									"type": "string"
+								}
+							}
+						}
+					]
 				}
 			}
 		},
