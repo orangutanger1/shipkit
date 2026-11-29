@@ -40,11 +40,16 @@ async function otaRepo(files = {}, config = {}) {
 	return dir;
 }
 
+/** No update server: every outer run asks what the branch serves, and a test must never reach the network. */
+const offline = async () => {
+	throw new Error('offline');
+};
+
 /** @param {{flags?: object, dir: string, args?: string[], fetch?: typeof globalThis.fetch}} opts */
-async function ota({ flags = {}, dir, args = [], fetch }) {
+async function ota({ flags = {}, dir, args = [], fetch = offline }) {
 	await resetCalls();
 	const call = () => inDir(dir, () => run({ args, flags }));
-	const { result, out } = await capture(() => (fetch ? withFetch(fetch, call) : call()));
+	const { result, out } = await capture(() => withFetch(fetch, call));
 	return { code: result, out };
 }
 
@@ -497,6 +502,44 @@ test('--check says so when nothing changed, when the logged commit is unknown, a
 	assert.match((await ota({ dir: bare, flags: { check: true } })).out, /not a git work tree/);
 });
 
+test('--check compares against the update the branch serves, even one published outside ship ota', async () => {
+	const { dir, sha: first } = await gitRepo();
+	await writeFiles(dir, { [LOG]: [row({ updateId: 'upd-old', commit: first })] });
+	await writeFile(join(dir, 'src/live.js'), 'export default "live";');
+	sh(dir, 'add', '-A');
+	sh(dir, 'commit', '-qm', 'live via plain eas update');
+	const live = sh(dir, 'rev-parse', 'HEAD');
+	await writeFile(join(dir, 'src/app.js'), 'export default 4;');
+	sh(dir, 'commit', '-qam', 'not live yet');
+
+	const manifest = async () =>
+		new Response(JSON.stringify({ id: 'upd-eas', createdAt: '2026-11-27T10:00:00.000Z', metadata: { updateGroup: 'grp-eas' } }));
+	setBin('npx', [['update:view grp-eas', { out: JSON.stringify([{ id: 'upd-eas', platform: 'ios', gitCommitHash: live }]) }]]);
+	const { code, out } = await ota({ dir, flags: { check: true }, fetch: manifest });
+	assert.equal(code, 0);
+	assert.match(out, new RegExp(`production serves upd-eas from ${live.slice(0, 7)} \\(2026-11-27\\)`));
+	assert.match(out, /upd-eas is not in \.asc\/ota-log\.json — published outside `ship ota`/);
+	// What is already live is not listed again; only the commit after it is.
+	assert.match(out, /changed since that update:\n\s+src\/app\.js/);
+	assert.doesNotMatch(out, /src\/live\.js/);
+	assert.doesNotMatch(out, /last logged update/);
+
+	// A served update the log does know needs no eas call and no warning.
+	const known = async () => new Response(JSON.stringify({ id: 'upd-old' }));
+	const again = await ota({ dir, flags: { check: true }, fetch: known });
+	assert.match(again.out, new RegExp(`production serves upd-old from ${first.slice(0, 7)} \\(2026-10-01\\)`));
+	assert.doesNotMatch(again.out, /not in \.asc/);
+	assert.equal((await calls()).filter((c) => c.args.includes('update:view')).length, 0);
+});
+
+test('--check falls back to the log when the update server cannot be read', async () => {
+	const { dir, sha } = await gitRepo();
+	await writeFiles(dir, { [LOG]: [row({ updateId: 'upd-old', commit: sha })] });
+	const { out } = await ota({ dir, flags: { check: true } });
+	assert.match(out, /could not read what production serves — comparing against the log/);
+	assert.match(out, /last logged update on production: upd-old/);
+});
+
 test('the inner half logs what the branch now serves, with the commit it was handed', async () => {
 	innerBins();
 	process.env.EXPO_PUBLIC_RC_IOS_KEY = 'rc-key-value';
@@ -572,6 +615,92 @@ test('expo export is quiet unless --verbose, and a failing export shows its own 
 
 	setBin('npx', [['expo export', { out: '', err: 'Metro: Unable to resolve module ./gone\n', code: 1 }]]);
 	await assert.rejects(() => ota({ dir, flags }), (err) => /expo export failed for ios \(exit 1\)/.test(err.message) && /Unable to resolve/.test(err.hint));
+});
+
+test('an export the OOM killer took retries once at 2 workers; a set count is not second-guessed', async () => {
+	process.env.EXPO_PUBLIC_RC_IOS_KEY = 'rc-key-value';
+	const dir = await otaRepo();
+	const flags = { inner: true, 'message-b64': Buffer.from('fix').toString('base64') };
+	setBin('npx', [
+		['expo export.*--max-workers 2', { out: '', files: { 'dist/_expo/static/js/ios/index-abc.hbc': BUNDLE('rc-key-value') } }],
+		['expo export', { out: '', err: 'Killed\n', code: 137 }],
+		['eas-cli@latest update', { out: JSON.stringify([{ id: 'upd-1', platform: 'ios' }]) }],
+	]);
+	const { code, out } = await ota({ dir, flags, fetch: served('upd-1') });
+	assert.equal(code, 0);
+	assert.match(out, /expo export ran out of memory for ios \(exit 137, killed\) — retrying with --max-workers 2/);
+	assert.match(out, /"maxWorkers": 2/);
+	assert.equal((await calls()).filter((c) => c.args.includes('export')).length, 2);
+
+	await assert.rejects(
+		() => ota({ dir, flags: { ...flags, 'max-workers': 3 }, fetch: served('upd-1') }),
+		(err) => /ran out of memory for ios \(exit 137 — the OS killed it at --max-workers 3\)/.test(err.message) && /--max-workers 1/.test(err.hint),
+	);
+	assert.equal((await calls()).filter((c) => c.args.includes('export')).length, 1);
+
+	await assert.rejects(() => ota({ dir, flags: { ...flags, 'max-workers': 'lots' } }), /--max-workers must be a whole number/);
+});
+
+test('--max-workers and ota.maxWorkers reach the inner half', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir } = await gitRepo({}, { ota: { requiredEnv: [], maxWorkers: 2 } });
+	await ota({ dir, flags: { message: 'fix' } });
+	assert.match(await envExecArgs(), /--max-workers 2/);
+	await ota({ dir, flags: { message: 'fix', 'max-workers': 1 } });
+	assert.match(await envExecArgs(), /--max-workers 1/);
+});
+
+test('--check reads the served update defensively: no url, no id, no group, a failed or odd eas answer', async () => {
+	const { dir, sha } = await gitRepo();
+	await writeFiles(dir, { [LOG]: [row({ updateId: 'upd-old', commit: sha })] });
+	const check = (fetch) => ota({ dir, flags: { check: true }, fetch });
+
+	// A manifest with no id of its own is not an answer: the log is used.
+	assert.match((await check(async () => new Response('{"createdAt":"x"}'))).out, /could not read what production serves/);
+
+	// Unlogged, no group: nothing to ask eas, so the commit is unknown and there is no date.
+	setBin('npx', []);
+	const bare = (await check(async () => new Response('{"id":"upd-x"}'))).out;
+	assert.match(bare, /production serves upd-x from an unrecorded commit\n/);
+	assert.doesNotMatch(bare, /changed since/);
+
+	// eas refuses, or answers with something that is not a list: still unknown, never a crash.
+	const grouped = async () => new Response('{"id":"upd-y","metadata":{"updateGroup":"grp-y"}}');
+	setBin('npx', [['update:view', { out: '', code: 1 }]]);
+	assert.match((await check(grouped)).out, /production serves upd-y from an unrecorded commit/);
+	setBin('npx', [['update:view', { out: '{"not":"a list"}' }]]);
+	assert.match((await check(grouped)).out, /production serves upd-y from an unrecorded commit/);
+
+	// A dirty publish carries eas's trailing "*"; the commit is the sha without it.
+	setBin('npx', [['update:view', { out: JSON.stringify([{ id: 'other', platform: 'ios', gitCommitHash: `${sha}*` }]) }]]);
+	const dirty = (await check(grouped)).out;
+	assert.match(dirty, new RegExp(`production serves upd-y from ${sha.slice(0, 7)}`));
+	assert.match(dirty, /no committed changes under the app dir since that update/);
+
+	// No expo.platforms: the served manifest is asked for ios.
+	await writeFiles(dir, { 'app.json': { expo: { name: 'Demo', version: '1.2.0', updates: { url: 'https://u.expo.dev/proj-1' } } } });
+	sh(dir, 'commit', '-qam', 'no platforms');
+	await writeFile(join(dir, '.asc/native-lock.json'), JSON.stringify(await lock(dir)));
+	/** @type {string|null} */
+	let asked = null;
+	await check(async (_url, init) => {
+		asked = init.headers['expo-platform'];
+		return new Response('{"id":"upd-old"}');
+	});
+	assert.equal(asked, 'ios');
+
+	// No expo.updates.url either: nothing to ask, the log stands.
+	await writeFiles(dir, { 'app.json': { expo: { name: 'Demo', version: '1.2.0' } } });
+	sh(dir, 'commit', '-qam', 'no url');
+	await writeFile(join(dir, '.asc/native-lock.json'), JSON.stringify(await lock(dir)));
+	assert.match((await check(grouped)).out, /last logged update on production: upd-old/);
+});
+
+test('--max-workers false is Metro\'s default, not a count', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir } = await gitRepo();
+	await ota({ dir, flags: { message: 'fix', 'max-workers': false } });
+	assert.doesNotMatch(await envExecArgs(), /--max-workers/);
 });
 
 // rollback

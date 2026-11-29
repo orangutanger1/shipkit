@@ -17,8 +17,9 @@ import { checkAdsConfig } from './lib/asa.mjs';
  * The `ota` block. `requiredEnv`: every key here must reach the exported bundle
  * before `ship ota` publishes. `ignorePaths`: paths under the app dir whose
  * uncommitted state never blocks a publish. `after`: a reminder printed, or a
- * command run, once the update is served.
- * @typedef {{requiredEnv: string[], ignorePaths: string[], after: string|{run: string}|null}} OtaConfig
+ * command run, once the update is served. `maxWorkers`: Metro workers for the
+ * export, for hosts where the default (one per core) runs out of memory.
+ * @typedef {{requiredEnv: string[], ignorePaths: string[], after: string|{run: string}|null, maxWorkers?: number|null}} OtaConfig
  */
 /** The `store` block: where staged listings and screenshots live. */
 /** @typedef {{dir: string, locales: string[]}} StoreConfig */
@@ -86,8 +87,9 @@ const DEFAULTS = {
 	// `ship ota` will publish. A key whose absence crashes the app (RevenueCat,
 	// analytics) belongs here, not in memory.
 	// `ignorePaths` and `after` are the git gate's escape hatch and the
-	// post-publish hook; both are empty unless a repo opts in.
-	ota: { requiredEnv: [], ignorePaths: [], after: null },
+	// post-publish hook; both are empty unless a repo opts in. `maxWorkers`
+	// null means Metro's own default.
+	ota: { requiredEnv: [], ignorePaths: [], after: null, maxWorkers: null },
 	store: { dir: 'store', locales: [] },
 	// `spec` is relative to store.dir and is absent in most repos: a repo that
 	// only uploads finished PNGs never loads it. Its presence is what turns on

@@ -69,7 +69,8 @@ The bundle is the working tree, so uncommitted changes to tracked files under th
 app dir refuse the publish; untracked paths are listed as a warning. The short
 commit is appended to the message, and every served update is logged to
 ${c.cyan('.asc/ota-log.json')} with its commit. ${c.cyan('--check')} prints the commit, the tree's
-state and what changed since the last logged update. ${c.cyan('ota.ignorePaths')} exempts paths;
+state and what changed since the update the branch actually serves (read from the
+update server, so an update published outside ship still counts). ${c.cyan('ota.ignorePaths')} exempts paths;
 ${c.cyan('ota.after')} prints a reminder or runs a command once the update is served.
 
 ${c.bold('Flags')}
@@ -81,6 +82,7 @@ ${c.bold('Flags')}
   ${c.cyan('--force')}              publish despite drift ${c.dim('— this is how you brick installed clients')}
   ${c.cyan('--allow-dirty')}        publish uncommitted changes ${c.dim('(logged as dirty; the message says +dirty)')}
   ${c.cyan('--rollback [id]')}      republish an earlier update group on the branch ${c.dim('(default: the one before the current)')}
+  ${c.cyan('--max-workers <n>')}    Metro workers for the export ${c.dim('(default: ota.maxWorkers, else Metro\'s; an out-of-memory export retries once at 2)')}
   ${c.cyan('--verbose')}            stream expo export's asset list instead of hiding it
   ${c.cyan('--dry-run')}            show the eas command without running it
 
@@ -189,31 +191,73 @@ async function servedManifest(url, platform, runtimeVersion, branch) {
 	}
 }
 
+/** Exit 137 is 128 + SIGKILL: on a build host that is the kernel's OOM killer. */
+const OOM_EXIT = 137;
+/** Workers for the one automatic retry after an out-of-memory export. */
+const LOW_MEMORY_WORKERS = 2;
+
+/**
+ * `--max-workers` or `ota.maxWorkers`, as a positive integer, or null for Metro's default.
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+function maxWorkersOf(value) {
+	if (value == null || value === false) return null;
+	const n = Number(value);
+	if (!Number.isInteger(n) || n < 1)
+		throw new ShipError(`ota: --max-workers must be a whole number of at least 1, not "${value}"`);
+	return n;
+}
+
+/**
+ * One `expo export`. Exit 137 retries once at LOW_MEMORY_WORKERS when the
+ * operator set no worker count: Metro starts one worker per core, and on a
+ * small VM (8 GB WSL, 12 cores) that alone is what the kernel kills.
+ * @param {{app: string, platform: string, maxWorkers: number|null}} opts
+ */
+async function exportBundle({ app, platform, maxWorkers }) {
+	const verbose = isVerbose();
+	const attempt = async (/** @type {number|null} */ workers) => {
+		await rm(join(app, 'dist'), { recursive: true, force: true });
+		const args = ['--yes', 'expo', 'export', '--platform', platform, '--clear'];
+		if (workers) args.push('--max-workers', String(workers));
+		return execRun('npx', args, { cwd: app, inherit: verbose, capture: !verbose, allowFail: true });
+	};
+	let exported = await attempt(maxWorkers);
+	let workers = maxWorkers;
+	if (exported.code === OOM_EXIT && maxWorkers == null) {
+		warn(`expo export ran out of memory for ${platform} (exit 137, killed) — retrying with --max-workers ${LOW_MEMORY_WORKERS}`);
+		workers = LOW_MEMORY_WORKERS;
+		exported = await attempt(workers);
+		if (exported.code === 0)
+			note(`set ${c.cyan(`"ota": {"maxWorkers": ${LOW_MEMORY_WORKERS}}`)} in ship.config.json to skip the failed first try`);
+	}
+	if (exported.code === OOM_EXIT)
+		throw new ShipError(
+			// Always a count here: a set one, or the retry's.
+			`expo export ran out of memory for ${platform} (exit 137 — the OS killed it at --max-workers ${workers})`,
+			{ hint: 'free memory (close other builds, raise the VM limit), or lower the count: `ship ota --max-workers 1`' },
+		);
+	if (exported.code !== 0)
+		throw new ShipError(`expo export failed for ${platform} (exit ${exported.code})`, {
+			hint: (exported.stderr || exported.stdout).trim().split('\n').slice(-20).join('\n'),
+		});
+}
+
 /**
  * The export-and-verify loop: rebuild per platform and prove the secrets landed in the bytes.
- * @param {{app: string, platforms: string[], required: string[], publicKeys: string[]}} opts
+ * @param {{app: string, platforms: string[], required: string[], publicKeys: string[], maxWorkers: number|null}} opts
  */
-async function exportAndVerify({ app, platforms, required, publicKeys }) {
+async function exportAndVerify({ app, platforms, required, publicKeys, maxWorkers }) {
 	for (const platform of platforms) {
 		// `--clear` is load-bearing, not hygiene. EXPO_PUBLIC_* values are inlined
 		// by the transformer and Metro caches per file, not per environment, so an
 		// earlier export without the EAS environment would otherwise hand this
 		// gate a bundle whose keys were compiled out yesterday.
-		await rm(join(app, 'dist'), { recursive: true, force: true });
 		// Captured unless --verbose: the export lists every asset it copied,
 		// hundreds of lines that bury the one line saying what is now served.
-		step(`expo export ${c.dim(`(${platform})`)}`);
-		const verbose = isVerbose();
-		const exported = await execRun('npx', ['--yes', 'expo', 'export', '--platform', platform, '--clear'], {
-			cwd: app,
-			inherit: verbose,
-			capture: !verbose,
-			allowFail: true,
-		});
-		if (exported.code !== 0)
-			throw new ShipError(`expo export failed for ${platform} (exit ${exported.code})`, {
-				hint: (exported.stderr || exported.stdout).trim().split('\n').slice(-20).join('\n'),
-			});
+		step(`expo export ${c.dim(`(${platform}${maxWorkers ? `, ${maxWorkers} workers` : ''})`)}`);
+		await exportBundle({ app, platform, maxWorkers });
 		const bundleDir = join(app, 'dist', '_expo', 'static', 'js', platform);
 		let bundles;
 		try {
@@ -315,7 +359,8 @@ async function publishInner({ cfg, flags, version }) {
 	if (!publicKeys.length)
 		warn(`the ${environment} environment defines no EXPO_PUBLIC_* values — if this app needs any, the bundle will not have them`);
 
-	await exportAndVerify({ app, platforms, required, publicKeys });
+	const maxWorkers = maxWorkersOf(flags['max-workers'] ?? cfg.ota?.maxWorkers);
+	await exportAndVerify({ app, platforms, required, publicKeys, maxWorkers });
 
 	step(`eas update ${c.dim(`(${scope})`)}`);
 	const res = await eas(
@@ -345,27 +390,83 @@ async function publishInner({ cfg, flags, version }) {
 }
 
 /**
- * Print what the update will be built from: the commit, what changed since
- * the last logged update on this branch, and any uncommitted or untracked paths.
- * @param {{cfg: Config, tree: GitState|null, branch: string}} opts
+ * The update phones on `branch` are served right now, and the commit it was
+ * built from. The log alone is not enough: an update published with plain
+ * `eas update` never reaches `.asc/ota-log.json`, and "changed since the last
+ * logged update" then lists work that is already live. The served manifest's
+ * id finds the log row; failing that, its `metadata.updateGroup` is asked of
+ * eas, which records the commit of every update. Null when the server cannot
+ * be read — the caller falls back to the log.
+ * @param {{cfg: Config, branch: string, version: string, log: OtaLogEntry[]}} opts
+ * @returns {Promise<{id: string, commit: string|null, at: string|null, logged: boolean}|null>}
  */
-async function reportTree({ cfg, tree, branch }) {
+async function servedBase({ cfg, branch, version, log }) {
+	const expo = await readExpoConfig(cfg);
+	const url = /** @type {{url?: string}|undefined} */ (expo?.updates)?.url;
+	if (!url) return null;
+	const platform = Array.isArray(expo?.platforms) && expo.platforms.length ? String(expo.platforms[0]) : 'ios';
+	let manifest;
+	try {
+		manifest = await servedManifest(url, platform, version, branch);
+	} catch {
+		return null;
+	}
+	const id = typeof manifest?.id === 'string' ? manifest.id : null;
+	if (!id) return null;
+	const row = log.find((e) => e.updateId === id);
+	if (row) return { id, commit: row.commit, at: row.at, logged: true };
+	const metadata = /** @type {{updateGroup?: string}|undefined} */ (manifest.metadata);
+	const createdAt = typeof manifest.createdAt === 'string' ? manifest.createdAt : null;
+	let commit = null;
+	if (metadata?.updateGroup) {
+		const res = await eas(['update:view', metadata.updateGroup, '--json', '--non-interactive'], {
+			cwd: cfg.paths.app,
+			inherit: false,
+			capture: true,
+			allowFail: true,
+		});
+		const entries = res.code === 0 ? salvageJSON(res.stdout) : null;
+		const list = /** @type {{id?: string, platform?: string, gitCommitHash?: string|null}[]} */ (Array.isArray(entries) ? entries : []);
+		const hit = list.find((e) => e?.id === id) ?? list.find((e) => e?.platform === platform) ?? list[0];
+		commit = typeof hit?.gitCommitHash === 'string' && hit.gitCommitHash ? hit.gitCommitHash.replace(/\*$/, '') : null;
+	}
+	return { id, commit, at: createdAt, logged: false };
+}
+
+/**
+ * The commit line, what the branch serves and what changed since, and what is uncommitted.
+ * @param {{cfg: Config, tree: GitState|null, branch: string, version: string}} opts
+ */
+async function reportTree({ cfg, tree, branch, version }) {
 	if (!tree) {
 		note('not a git work tree — nothing will record which code this update was built from');
 		return;
 	}
 	const ignore = cfg.ota?.ignorePaths ?? [];
 	info(`commit ${c.cyan(tree.sha ? tree.sha.slice(0, 7) : 'none yet')}`);
-	const last = (await readOtaLog(cfg)).filter((e) => e.branch === branch).at(-1);
-	if (last) {
+	const log = await readOtaLog(cfg);
+	const last = log.filter((e) => e.branch === branch).at(-1);
+	const served = await servedBase({ cfg, branch, version, log });
+	/** @type {{commit: string|null}|undefined} */
+	let base;
+	if (served) {
+		const from = served.commit ? served.commit.slice(0, 7) : 'an unrecorded commit';
+		const when = served.at ? ` (${served.at.slice(0, 10)})` : '';
+		info(`${branch} serves ${c.cyan(served.id)} from ${from}${when}`);
+		if (!served.logged)
+			warn(`${served.id} is not in .asc/ota-log.json — published outside \`ship ota\`; comparing against what is served, not the log`);
+		base = served;
+	} else if (last) {
 		const from = last.commit ? last.commit.slice(0, 7) : 'an unrecorded commit';
+		note(`could not read what ${branch} serves — comparing against the log`);
 		info(`last logged update on ${branch}: ${c.cyan(last.updateId)} from ${from} (${last.at.slice(0, 10)})`);
-		if (last.commit && tree.sha) {
-			const stat = await diffStatSince(cfg.paths.app, last.commit, ignore);
-			if (stat === null) note(`${last.commit.slice(0, 7)} is not in this clone — cannot list what changed since`);
-			else if (!stat) note('no committed changes under the app dir since that update');
-			else process.stdout.write(`${c.dim('  changed since that update:')}\n${stat.replace(/^/gm, '    ')}\n`);
-		}
+		base = last;
+	}
+	if (base?.commit && tree.sha) {
+		const stat = await diffStatSince(cfg.paths.app, base.commit, ignore);
+		if (stat === null) note(`${base.commit.slice(0, 7)} is not in this clone — cannot list what changed since`);
+		else if (!stat) note('no committed changes under the app dir since that update');
+		else process.stdout.write(`${c.dim('  changed since that update:')}\n${stat.replace(/^/gm, '    ')}\n`);
 	}
 	const list = (/** @type {string[]} */ paths) =>
 		paths.slice(0, 12).join(', ') + (paths.length > 12 ? `, … ${paths.length - 12} more` : '');
@@ -577,7 +678,7 @@ export async function run({ args, flags }) {
 	printVerdict(verdict);
 
 	const tree = await gitState(cfg.paths.app, cfg.ota?.ignorePaths ?? []);
-	await reportTree({ cfg, tree, branch });
+	await reportTree({ cfg, tree, branch, version });
 
 	if (check) {
 		note(verdict.safe ? '`--check` only — nothing published' : 'run `ship build` to cut a new binary and reset the baseline');
@@ -587,6 +688,8 @@ export async function run({ args, flags }) {
 	const dirty = refuseUnsafe({ verdict, force, tree, flags });
 
 	const message = publishMessage(flags, tree, dirty);
+	// Validated here so a typo refuses before eas env:exec spends a minute.
+	const maxWorkers = maxWorkersOf(flags['max-workers'] ?? cfg.ota?.maxWorkers);
 
 	// Scoped to the platforms the app actually declares. `eas update` with no
 	// --platform exports "all", and its export step reads the Expo config per
@@ -617,6 +720,7 @@ export async function run({ args, flags }) {
 		Buffer.from(message, 'utf8').toString('base64'),
 		...(tree?.sha ? ['--commit', tree.sha] : []),
 		...(dirty ? ['--dirty'] : []),
+		...(maxWorkers ? ['--max-workers', String(maxWorkers)] : []),
 	];
 	const logged = (await readOtaLog(cfg)).length;
 	step(`eas env:exec ${environment}`);

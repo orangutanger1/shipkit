@@ -160,10 +160,13 @@ test('a spawn failure that is not a missing binary is passed through as-is', asy
 	await assert.rejects(() => run(dir, [], { cwd: dir }), (err) => !/not found on PATH/.test(err.message));
 });
 
-test('a process killed by a signal reports code 0 rather than null', async () => {
-	const bin = await script('suicide', 'kill -TERM $$');
-	const res = await run(bin, [], { allowFail: true });
-	assert.equal(res.code, 0, 'a signal leaves no exit code; the caller still gets a number');
+test('a process killed by a signal reports 128 + its number, never a clean 0', async () => {
+	// 0 made an export the OOM killer took down read as one that succeeded.
+	const term = await script('suicide', 'kill -TERM $$');
+	assert.equal((await run(term, [], { allowFail: true })).code, 143);
+	const kill = await script('oom', 'kill -KILL $$');
+	assert.equal((await run(kill, [], { allowFail: true })).code, 137);
+	await assert.rejects(() => run(kill, []), /exited 137/);
 });
 
 test('a skipped dry-run read returns the fallback rather than parsing nothing', async () => {
