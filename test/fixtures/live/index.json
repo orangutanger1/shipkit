@@ -63,7 +63,19 @@
 			"products.json": "GET /v2/projects/<id>/products?limit=1",
 			"offerings.json": "GET /v2/projects/<id>/offerings?limit=1",
 			"entitlements.json": "GET /v2/projects/<id>/entitlements?limit=1",
-			"metrics.json": "GET /v2/projects/<id>/metrics/overview"
+			"metrics.json": "GET /v2/projects/<id>/metrics/overview",
+			"unauthorized-401.json": "GET /v2/projects with a syntactically valid but unknown key (401)",
+			"unauthorized-malformed-header-401.json": "GET /v2/projects with an empty Authorization value (401)"
+		}
+	},
+	"adsV1": {
+		"api": "Apple Ads Platform API v1, https://api.ads.apple.com/v1/",
+		"capturedAt": "2026-09-05",
+		"note": "Raw HTTP, not asc output: no asc subcommand reaches v1, and these are the failure bodies the credential path is diagnosed from. Captured with deliberately invalid bearer tokens, so no real credential was used and none is encoded here. The 401 envelope is identical to the one the legacy v5 host returns for the same request \u2014 that is why it cannot be used to tell the two services apart.",
+		"files": {
+			"me-unauthorized-401.json": "GET /v1/me with an invalid bearer token (401)",
+			"me-no-auth-header-401.json": "GET /v1/me with an empty Authorization value (401)",
+			"unrouted-path-503.html": "GET /v1/ad-groups and GET /v1/nonsense \u2014 an unrouted path prefix answers nginx HTML, not JSON (503)"
 		}
 	}
 }

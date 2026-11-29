@@ -1,0 +1,13 @@
+{
+	"data": null,
+	"pagination": null,
+	"error": {
+		"errors": [
+			{
+				"messageCode": "UNAUTHORIZED",
+				"message": "Invalid token: 273879ae-fdf3-43f7-8e31-e758d0c0bc97",
+				"field": ""
+			}
+		]
+	}
+}

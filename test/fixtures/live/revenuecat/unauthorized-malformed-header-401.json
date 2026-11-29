@@ -1,0 +1,7 @@
+{
+	"doc_url": "https://errors.rev.cat/authentication-error",
+	"message": "The value for the Authorization header must follow this format: `Bearer <your-api-key>`.",
+	"object": "error",
+	"retryable": false,
+	"type": "authentication_error"
+}

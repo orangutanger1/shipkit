@@ -24,7 +24,7 @@ ship shots       screenshots: sizes · capture · render · verify · figma · p
 ship preflight   pre-submission readiness gate
 
 ship build       EAS production build (records the OTA baseline)
-ship ota         native-drift check, then eas update
+ship ota         native-drift + git check, then eas update; --rollback
 ship submit      upload + submit for review
 ship release     preflight → meta → build → submit, gated at every step
 
@@ -115,7 +115,12 @@ someone had to remember:
 - **`ship ota`** refuses when the native dependency graph or native Expo config
   keys drifted since the last `ship build`. Both `tour` and `idea6` recorded the
   same incident: an OTA against changed native deps breaks every installed client.
-  The baseline is `.asc/native-lock.json`, written by `ship build`.
+  The baseline is `.asc/native-lock.json`, written by `ship build`. It also
+  refuses uncommitted changes to tracked files under the app dir (the bundle is
+  the working tree; `--allow-dirty` overrides), appends the short sha to the
+  message, and logs every served update with its commit and group to
+  `.asc/ota-log.json` — commit that file. `ship ota --rollback [previous|<id>]`
+  republishes an earlier group from it and checks the branch serves it.
 - **`ship meta lint`** fails on `", "` in the keywords field (a space after each
   comma wastes one indexed character per term) and warns when a keyword is
   already covered by `name` or `subtitle` (Apple indexes those anyway, so the
@@ -414,6 +419,20 @@ through this repo's composite action, so there is no tool install to copy and th
 - **`growth.yml`** — weekly keyword re-harvest, RevenueCat audit, ad report.
   Comments on one open issue **only** when the committed research actually
   changed, and one throttled locale never costs the others their refresh.
+
+Those four are templates, copied into app repos. `.github/workflows/contract.yml`
+is shipkit's own, and it is the only scheduled job here that talks to a live
+service: every Monday it re-runs `npm run contract`, which asks App Store Connect
+whether the shapes in `test/fixtures/live/` still exist. It compares field
+*paths*, never values, and it is deliberately not part of `npm run check` — a
+failure is not a broken commit, it is Apple having renamed something, so it files
+one issue rather than a red square nobody sees. Without `SHIP_CONTRACT_APP` and
+the `ASC_*` secrets it skips instead of failing, which is the expected state in a
+fork. Run it by hand the same way:
+
+```sh
+SHIP_CONTRACT_APP=<id> npm run contract -- --analytics-app <id-with-a-report-request>
+```
 
 Secrets: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `EXPO_TOKEN`,
 `REVENUECAT_V2_KEY`, and the `ASA_*` set when Search Ads is live.

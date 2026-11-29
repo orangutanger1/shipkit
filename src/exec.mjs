@@ -46,9 +46,17 @@ export function isDryRun() {
 export function setVerbose(v) {
 	VERBOSE = !!v;
 }
+/** @returns {boolean} */
+export function isVerbose() {
+	return VERBOSE;
+}
 
 /** Options for {@link run}. */
-/** @typedef {{cwd?: string, env?: Record<string, string>, capture?: boolean, inherit?: boolean, allowFail?: boolean, mutating?: boolean}} RunOpts */
+/**
+ * `drop` swallows any streamed chunk it matches, for tool banners that have no
+ * off switch; it applies only when output is piped (`inherit: false, capture: false`).
+ * @typedef {{cwd?: string, env?: Record<string, string>, capture?: boolean, inherit?: boolean, allowFail?: boolean, mutating?: boolean, drop?: RegExp}} RunOpts
+ */
 /** What {@link run} resolves with on a completed (or allowed-failure) process. */
 /** @typedef {{code: number, stdout: string, stderr: string, skipped?: boolean}} RunResult */
 
@@ -60,7 +68,7 @@ export function setVerbose(v) {
  * @returns {Promise<RunResult>}
  */
 export function run(cmd, args = [], opts = {}) {
-	const { cwd, env, capture = true, inherit = false, allowFail = false, mutating = false } = opts;
+	const { cwd, env, capture = true, inherit = false, allowFail = false, mutating = false, drop } = opts;
 	if (mutating && DRY_RUN) {
 		note(`${c.yellow('dry-run')} ${cmd} ${args.join(' ')}`);
 		return Promise.resolve({ code: 0, stdout: '', stderr: '', skipped: true });
@@ -77,11 +85,11 @@ export function run(cmd, args = [], opts = {}) {
 		if (!inherit && child.stdout && child.stderr) {
 			child.stdout.on('data', (d) => {
 				stdout += d;
-				if (!capture) process.stdout.write(d);
+				if (!capture && !drop?.test(String(d))) process.stdout.write(d);
 			});
 			child.stderr.on('data', (d) => {
 				stderr += d;
-				if (!capture) process.stderr.write(d);
+				if (!capture && !drop?.test(String(d))) process.stderr.write(d);
 			});
 		}
 		child.on('error', (err) =>

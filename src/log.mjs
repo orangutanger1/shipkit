@@ -1,5 +1,7 @@
 // Terminal output helpers. No dependencies, respects NO_COLOR / non-TTY.
-const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+// SHIP_COLOR=1 is how a parent ship that pipes a child ship's output (to
+// filter it) keeps the child's colours when the parent itself is on a TTY.
+const useColor = (process.stdout.isTTY || process.env.SHIP_COLOR === '1') && !process.env.NO_COLOR;
 
 /** @param {string} code */
 const wrap = (code) =>

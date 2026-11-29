@@ -401,3 +401,273 @@ test('an environment with no EXPO_PUBLIC_ values at all is a warning, not a cras
 		for (const [k, v] of values) process.env[k] = v;
 	}
 });
+
+// ── git, the log, rollback ───────────────────────────────────────────────────
+
+const { execFileSync } = await import('node:child_process');
+const { setVerbose } = await import('../src/exec.mjs');
+
+/** Run git in `dir` with an identity, so commits work on a bare CI box. */
+const sh = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+
+/** An ota repo that is also a git repo with everything committed. @returns {Promise<{dir: string, sha: string}>} */
+async function gitRepo(files = {}, config = {}) {
+	const dir = await otaRepo({ 'src/app.js': 'export default 1;', ...files }, config);
+	sh(dir, 'init', '-q');
+	sh(dir, 'add', '-A');
+	sh(dir, 'commit', '-qm', 'first');
+	return { dir, sha: sh(dir, 'rev-parse', 'HEAD') };
+}
+
+const LOG = '.asc/ota-log.json';
+/** @param {object} over */
+const row = (over) => ({ updateId: 'upd-a', group: 'grp-a', platform: 'ios', branch: 'production', environment: 'production', runtime: '1.2.0', commit: null, dirty: false, message: 'm', at: '2026-10-01T00:00:00.000Z', ...over });
+const envExecArgs = async () => (await calls()).find((c) => c.args.includes('env:exec')).args.join(' ');
+
+test('a clean tree publishes with the short sha in the message and the full sha handed to the inner half', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir, sha } = await gitRepo();
+	const { code } = await ota({ dir, flags: { message: 'fix paywall copy' } });
+	assert.equal(code, 0);
+	const args = await envExecArgs();
+	const b64 = args.match(/--message-b64 (\S+)/)[1];
+	assert.equal(Buffer.from(b64, 'base64').toString(), `fix paywall copy (${sha.slice(0, 7)})`);
+	assert.match(args, new RegExp(`--commit ${sha}`));
+	assert.doesNotMatch(args, /--dirty/);
+});
+
+test('a sha the operator already typed is not appended twice', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir, sha } = await gitRepo();
+	await ota({ dir, flags: { message: `fix ${sha.slice(0, 7)}` } });
+	const b64 = (await envExecArgs()).match(/--message-b64 (\S+)/)[1];
+	assert.equal(Buffer.from(b64, 'base64').toString(), `fix ${sha.slice(0, 7)}`);
+});
+
+test('uncommitted tracked changes refuse the publish; --allow-dirty ships them marked dirty', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir, sha } = await gitRepo();
+	await writeFile(join(dir, 'src/app.js'), 'export default 2;');
+	await assert.rejects(() => ota({ dir, flags: { message: 'fix' } }), /uncommitted changes under the app dir would ship/);
+
+	const { code, out } = await ota({ dir, flags: { message: 'fix', 'allow-dirty': true } });
+	assert.equal(code, 0);
+	assert.match(out, /1 uncommitted change\(s\) would ship: src\/app\.js/);
+	assert.match(out, /--allow-dirty: publishing uncommitted changes/);
+	const args = await envExecArgs();
+	assert.match(args, /--dirty/);
+	assert.equal(Buffer.from(args.match(/--message-b64 (\S+)/)[1], 'base64').toString(), `fix (${sha.slice(0, 7)}+dirty)`);
+});
+
+test('untracked paths warn but do not refuse; ignorePaths and .asc/ never count', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const { dir } = await gitRepo({}, { ota: { requiredEnv: [], ignorePaths: ['research/'] } });
+	await writeFiles(dir, { 'scratch/notes.txt': 'x', 'research/data.csv': 'x', '.asc/ota-log.json': '[]' });
+	await writeFile(join(dir, '.asc/native-lock.json'), JSON.stringify(await lock(dir)));
+	const { code, out } = await ota({ dir, flags: { message: 'fix' } });
+	assert.equal(code, 0);
+	assert.match(out, /1 untracked path\(s\) under the app dir — bundled if anything imports them: scratch\//);
+	assert.doesNotMatch(out, /research|uncommitted/);
+});
+
+test('--check names the commit and what changed since the last logged update', async () => {
+	const { dir, sha } = await gitRepo();
+	await writeFiles(dir, { [LOG]: [row({ updateId: 'upd-old', commit: sha })] });
+	await writeFile(join(dir, 'src/app.js'), 'export default 3;');
+	sh(dir, 'commit', '-qam', 'second');
+	const { code, out } = await ota({ dir, flags: { check: true } });
+	assert.equal(code, 0);
+	assert.match(out, new RegExp(`commit ${sh(dir, 'rev-parse', '--short=7', 'HEAD')}`));
+	assert.match(out, new RegExp(`last logged update on production: upd-old from ${sha.slice(0, 7)} \\(2026-10-01\\)`));
+	assert.match(out, /changed since that update:\n\s+src\/app\.js/);
+});
+
+test('--check says so when nothing changed, when the logged commit is unknown, and when there is no repo', async () => {
+	const { dir, sha } = await gitRepo();
+	await writeFiles(dir, { [LOG]: [row({ commit: sha })] });
+	assert.match((await ota({ dir, flags: { check: true } })).out, /no committed changes under the app dir since that update/);
+
+	await writeFiles(dir, { [LOG]: [row({ commit: 'deadbeef'.repeat(5) })] });
+	assert.match((await ota({ dir, flags: { check: true } })).out, /deadbee is not in this clone/);
+
+	await writeFiles(dir, { [LOG]: [row({ commit: null })] });
+	assert.match((await ota({ dir, flags: { check: true } })).out, /from an unrecorded commit/);
+
+	const bare = await otaRepo();
+	assert.match((await ota({ dir: bare, flags: { check: true } })).out, /not a git work tree/);
+});
+
+test('the inner half logs what the branch now serves, with the commit it was handed', async () => {
+	innerBins();
+	process.env.EXPO_PUBLIC_RC_IOS_KEY = 'rc-key-value';
+	setBin('npx', [
+		['expo export', { out: '', files: { 'dist/_expo/static/js/ios/index-abc.hbc': BUNDLE('rc-key-value') } }],
+		['eas-cli@latest update', { out: JSON.stringify([{ id: 'upd-1', group: 'grp-1', platform: 'ios' }]) }],
+	]);
+	const dir = await otaRepo();
+	await ota({ dir, flags: { inner: true, commit: 'abc1234def', dirty: true, 'message-b64': Buffer.from('fix').toString('base64') }, fetch: served('upd-1') });
+	const [entry] = JSON.parse(await readFile(join(dir, LOG), 'utf8'));
+	assert.deepEqual({ ...entry, at: 'x' }, { updateId: 'upd-1', group: 'grp-1', platform: 'ios', branch: 'production', environment: 'production', runtime: '1.2.0', commit: 'abc1234def', dirty: true, message: 'fix', at: 'x' });
+
+	await ota({ dir, flags: { inner: true, 'message-b64': Buffer.from('fix').toString('base64') }, fetch: served('upd-1') });
+	assert.equal(JSON.parse(await readFile(join(dir, LOG), 'utf8'))[1].commit, null, 'no --commit, no commit');
+});
+
+test('an unreadable or non-array log is read as empty, never a refusal', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const dir = await otaRepo({ [LOG]: '{not json' });
+	assert.equal((await ota({ dir, flags: { message: 'fix' } })).code, 0);
+	await writeFiles(dir, { [LOG]: { not: 'an array' } });
+	assert.equal((await ota({ dir, flags: { message: 'fix' } })).code, 0);
+});
+
+test('a publish ends on one summary line and the ota.after reminder', async () => {
+	setBin('npx', [['env:exec', { out: '', files: { [LOG]: JSON.stringify([row({ updateId: 'upd-9', commit: 'abcdef0123', dirty: true })]) } }]]);
+	const dir = await otaRepo({}, { ota: { requiredEnv: [], after: 'add a register entry' } });
+	const { out } = await ota({ dir, flags: { message: 'fix' } });
+	assert.match(out, /PUBLISHED +upd-9 · ios · production · runtime 1\.2\.0 · abcdef0\+dirty/);
+	assert.match(out, /NEXT +add a register entry/);
+});
+
+test('ota.after {run} gets the update in its environment, and a failure is only a warning', async () => {
+	setBin('npx', [['env:exec', { out: '', files: { [LOG]: JSON.stringify([row({ updateId: 'upd-9', commit: null })]) } }]]);
+	const dir = await otaRepo({}, { ota: { requiredEnv: [], after: { run: 'echo "$SHIP_OTA_ID/$SHIP_OTA_GROUP/$SHIP_OTA_BRANCH" > after.txt; exit 3' } } });
+	const { code, out } = await ota({ dir, flags: { message: 'fix' } });
+	assert.equal(code, 0);
+	assert.match(out, /runtime 1\.2\.0 · no commit/);
+	assert.equal((await readFile(join(dir, 'after.txt'), 'utf8')).trim(), 'upd-9/grp-a/production');
+	assert.match(out, /ota.after exited 3 — the update is live regardless/);
+});
+
+test('ota.after does nothing when the publish logged nothing', async () => {
+	setBin('npx', [['env:exec', { out: '' }]]);
+	const dir = await otaRepo({}, { ota: { requiredEnv: [], after: 'never printed' } });
+	const { out } = await ota({ dir, flags: { message: 'fix' } });
+	assert.doesNotMatch(out, /never printed|PUBLISHED/);
+});
+
+test('eas-cli\'s upgrade banner is dropped from the piped env:exec output', async () => {
+	setBin('npx', [['env:exec', { out: 'inner output\n', err: '★ eas-cli@99.0.0 is now available.\nTo upgrade, run:\nnpm install -g eas-cli\nProceeding with outdated version.\n' }]]);
+	const dir = await otaRepo();
+	const { out } = await ota({ dir, flags: { message: 'fix' } });
+	assert.match(out, /inner output/);
+	assert.doesNotMatch(out, /is now available/);
+});
+
+test('expo export is quiet unless --verbose, and a failing export shows its own last lines', async () => {
+	process.env.EXPO_PUBLIC_RC_IOS_KEY = 'rc-key-value';
+	setBin('npx', [
+		['expo export', { out: 'asset-line-1\n', files: { 'dist/_expo/static/js/ios/index-abc.hbc': BUNDLE('rc-key-value') } }],
+		['eas-cli@latest update', { out: JSON.stringify([{ id: 'upd-1', platform: 'ios' }]) }],
+	]);
+	const dir = await otaRepo();
+	const flags = { inner: true, 'message-b64': Buffer.from('fix').toString('base64') };
+	assert.doesNotMatch((await ota({ dir, flags, fetch: served('upd-1') })).out, /asset-line-1/);
+	setVerbose(true);
+	try {
+		assert.equal((await ota({ dir, flags, fetch: served('upd-1') })).code, 0);
+	} finally {
+		setVerbose(false);
+	}
+
+	setBin('npx', [['expo export', { out: '', err: 'Metro: Unable to resolve module ./gone\n', code: 1 }]]);
+	await assert.rejects(() => ota({ dir, flags }), (err) => /expo export failed for ios \(exit 1\)/.test(err.message) && /Unable to resolve/.test(err.hint));
+});
+
+// rollback
+
+const republished = (id, group) => [['update:republish', { out: JSON.stringify([{ id, group, platform: 'ios' }]) }]];
+
+test('--rollback with no id republishes the group before the current one and logs it as a rollback', async () => {
+	setBin('npx', republished('upd-r', 'grp-r'));
+	const dir = await otaRepo({ [LOG]: [row({ updateId: 'upd-a', group: 'grp-a', commit: 'aaaaaaa111' }), row({ updateId: 'upd-b', group: 'grp-b' })] });
+	const { code, out } = await ota({ dir, flags: { rollback: true }, fetch: served('upd-r') });
+	assert.equal(code, 0);
+	const args = (await calls()).find((c) => c.args.includes('update:republish')).args.join(' ');
+	assert.match(args, /--group grp-a --destination-branch production --platform ios --message rollback to upd-a \(aaaaaaa\) --json --non-interactive/);
+	assert.match(out, /ROLLED BACK +upd-r · ios · production · runtime 1\.2\.0 · aaaaaaa/);
+	const log = JSON.parse(await readFile(join(dir, LOG), 'utf8'));
+	assert.equal(log.length, 3);
+	assert.equal(log[2].rollbackOf, 'grp-a');
+	assert.equal(log[2].commit, 'aaaaaaa111');
+});
+
+test('--rollback <id> takes a logged update id or a bare group id', async () => {
+	setBin('npx', republished('upd-r', 'grp-r'));
+	const dir = await otaRepo({ [LOG]: [row({ updateId: 'upd-a', group: 'grp-a' })] });
+	await ota({ dir, flags: { rollback: 'upd-a' }, fetch: served('upd-r') });
+	assert.match((await calls()).find((c) => c.args.includes('update:republish')).args.join(' '), /--group grp-a .*--message rollback to upd-a --json/);
+
+	await ota({ dir, flags: { rollback: 'grp-unlogged' }, fetch: served('upd-r') });
+	assert.match((await calls()).find((c) => c.args.includes('update:republish')).args.join(' '), /--group grp-unlogged .*--message rollback to grp-unlogged --json/);
+});
+
+test('--rollback refuses with nothing earlier, a group-less row, or another runtime', async () => {
+	const none = await otaRepo({ [LOG]: [row({})] });
+	await assert.rejects(() => ota({ dir: none, flags: { rollback: true } }), /no earlier update on production/);
+	const empty = await otaRepo();
+	await assert.rejects(() => ota({ dir: empty, flags: { rollback: true } }), /no earlier update on production/);
+
+	const groupless = await otaRepo({ [LOG]: [row({ updateId: 'upd-x', group: null })] });
+	await assert.rejects(() => ota({ dir: groupless, flags: { rollback: 'upd-x' } }), /logged without an update group/);
+
+	const old = await otaRepo({ [LOG]: [row({ updateId: 'upd-old', runtime: '1.1.0' }), row({ updateId: 'upd-b', group: 'grp-b' })] });
+	await assert.rejects(() => ota({ dir: old, flags: { rollback: 'previous' } }), /built for runtime 1\.1\.0; 1\.2\.0 binaries would never load it/);
+});
+
+test('--rollback reports a failed republish, publishes nothing on --dry-run, and checks what is served', async () => {
+	const dir = await otaRepo({ [LOG]: [row({}), row({ updateId: 'upd-b', group: 'grp-b' })] });
+	setBin('npx', [['update:republish', { out: '', err: 'no such group', code: 1 }]]);
+	await assert.rejects(() => ota({ dir, flags: { rollback: true } }), /eas update:republish failed \(exit 1\)/);
+
+	setDryRun(true);
+	try {
+		assert.match((await ota({ dir, flags: { rollback: true } })).out, /dry run — nothing republished/);
+	} finally {
+		setDryRun(false);
+	}
+
+	setBin('npx', republished('upd-r', 'grp-r'));
+	await assert.rejects(() => ota({ dir, flags: { rollback: true }, fetch: served('upd-other') }), /serves upd-other for ios, not the upd-r just published/);
+});
+
+test('--rollback on an app with several platforms republishes "all"', async () => {
+	setBin('npx', [['update:republish', { out: JSON.stringify([{ id: 'r1', group: 'g', platform: 'ios' }, { id: 'r2', group: 'g', platform: 'android' }]) }]]);
+	const dir = await otaRepo({ 'app.json': { expo: { ...APP_JSON.expo, platforms: ['ios', 'android'] } }, [LOG]: [row({}), row({ updateId: 'upd-b', group: 'grp-b' })] });
+	const byPlatform = async (_url, opts) => new Response(`{"id":"${opts.headers['expo-platform'] === 'android' ? 'r2' : 'r1'}"}`);
+	const { code } = await ota({ dir, flags: { rollback: true }, fetch: byPlatform });
+	assert.equal(code, 0);
+	assert.match((await calls()).find((c) => c.args.includes('update:republish')).args.join(' '), /--platform all/);
+});
+
+test('a repo with no commit yet, a long untracked list and a null ota block still report, not crash', async () => {
+	const dir = await otaRepo({}, { ota: null });
+	sh(dir, 'init', '-q');
+	await writeFiles(dir, Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`u${i}/f.txt`, 'x'])));
+	const { out } = await ota({ dir, flags: { check: true } });
+	assert.match(out, /commit none yet/);
+	assert.match(out, /, … \d+ more/);
+});
+
+test('an export that fails with only stdout still shows its last lines', async () => {
+	process.env.EXPO_PUBLIC_RC_IOS_KEY = 'rc-key-value';
+	setBin('npx', [['expo export', { out: 'Error: config plugin threw\n', code: 1 }]]);
+	const dir = await otaRepo();
+	await assert.rejects(
+		() => ota({ dir, flags: { inner: true, 'message-b64': Buffer.from('fix').toString('base64') } }),
+		(err) => /config plugin threw/.test(err.hint),
+	);
+});
+
+test('--rollback on an app.json with no platforms republishes "all"; ota.after gets empty group and commit', async () => {
+	setBin('npx', [['update:republish', { out: JSON.stringify([{ id: 'r1', platform: 'ios' }, { id: 'r2', platform: 'android' }]) }]]);
+	const dir = await otaRepo(
+		{ 'app.json': { expo: { name: 'Demo', version: '1.2.0', updates: { url: 'https://u.expo.dev/proj-1' } } }, [LOG]: [row({}), row({ updateId: 'upd-b', group: 'grp-b' })] },
+		{ ota: { requiredEnv: [], after: { run: 'echo "[$SHIP_OTA_GROUP][$SHIP_OTA_COMMIT]" > after.txt' } } },
+	);
+	const byPlatform = async (_url, opts) => new Response(`{"id":"${opts.headers['expo-platform'] === 'android' ? 'r2' : 'r1'}"}`);
+	const { code } = await ota({ dir, flags: { rollback: true }, fetch: byPlatform });
+	assert.equal(code, 0);
+	assert.match((await calls()).find((c) => c.args.includes('update:republish')).args.join(' '), /--platform all/);
+	assert.equal((await readFile(join(dir, 'after.txt'), 'utf8')).trim(), '[][]');
+});

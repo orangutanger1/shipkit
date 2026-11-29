@@ -7,9 +7,10 @@
 // The validate gate before submission is the second half: `asc validate` runs
 // the same checks review does and hands back an ordered remediation plan, which
 // is strictly cheaper than a rejection three days later.
-import { loadConfig, requireAppId, resolveVersion } from '../config.mjs';
+import { loadConfig, readExpoConfig, requireAppId, resolveVersion } from '../config.mjs';
 import { asc, ascMutate, eas, isDryRun } from '../exec.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
+import { attachBuild, ensureVersion } from '../lib/asc-version.mjs';
 import { strOf } from '../lib/util.mjs';
 
 /** @typedef {import('../config.mjs').Config} Config */
@@ -23,8 +24,9 @@ ${c.dim('usage:')} ship submit [flags]
 
   1. ${c.cyan('eas submit')} uploads the latest iOS build to App Store Connect
   2. polls ${c.cyan('asc builds list')} until Apple finishes processing it
-  3. ${c.cyan('asc validate')} runs review's own checks and prints the remediation plan
-  4. ${c.cyan('asc review submit')} attaches the build and submits the version
+  3. finds the App Store version (creating it if missing) and attaches the build
+  4. ${c.cyan('asc validate')} runs review's own checks and prints the remediation plan
+  5. ${c.cyan('asc review submit')} submits the version
 
 ${c.bold('Flags')}
   ${c.cyan('--version <v>')}     version to submit      ${c.dim('(default: app.json expo.version)')}
@@ -64,15 +66,23 @@ const buildLabel = (b) => {
 };
 
 /**
- * Wait for the newest build to reach VALID.
+ * Wait for the build we just uploaded to reach VALID.
  * Returns the build row so the caller can hand its id to `asc review submit`.
+ *
+ * `buildNumber` is the one from app.json, which `ship build` (via EAS
+ * autoIncrement) wrote before uploading. It matters because a fresh upload
+ * takes Apple a few minutes to even list: polling "the newest build" in that
+ * window finds the previous VALID one and submits it instead — which is how
+ * 1.2.1 went to review on build 30 with build 32 still processing. With the
+ * number pinned, a build that is not listed yet is "not yet", not "done".
  */
 /**
  * @param {string} appId
  * @param {number} timeoutSec
+ * @param {string|null} buildNumber
  * @returns {Promise<any>}
  */
-async function waitForProcessing(appId, timeoutSec) {
+async function waitForProcessing(appId, timeoutSec, buildNumber) {
 	const deadline = Date.now() + timeoutSec * 1000;
 	let last = 'unknown';
 	let attempt = 0;
@@ -84,10 +94,12 @@ async function waitForProcessing(appId, timeoutSec) {
 			allowFail: true,
 		});
 		const builds = listOf(payload);
-		const newest = builds[0];
+		const newest = buildNumber
+			? builds.find((b) => String(attrs(b).version ?? attrs(b).buildNumber ?? '') === buildNumber)
+			: builds[0];
 
 		if (!newest) {
-			last = 'no builds returned';
+			last = buildNumber ? `build ${buildNumber} not listed yet` : 'no builds returned';
 		} else {
 			last = String(attrs(newest).processingState ?? 'unknown');
 			if (last === 'VALID') {
@@ -204,19 +216,15 @@ async function readinessStep({ appId, version, force, summary }) {
 }
 
 /**
- * @param {{cfg: Config, appId: string, version: string, build: any, flags: Flags, dry: boolean, summary: SubmitSummary}} ctx
+ * `buildId` is non-null outside a dry run: attachBuild refused a missing one.
+ * @param {{cfg: Config, appId: string, version: string, buildId: string|null, dry: boolean, summary: SubmitSummary}} ctx
  * @returns {Promise<void>}
  */
-async function submitForReview({ cfg, appId, version, build, flags, dry, summary }) {
-	const buildId = build?.id ?? (flags.build == null ? null : String(flags.build));
-	if (dry) {
+async function submitForReview({ cfg, appId, version, buildId, dry, summary }) {
+	if (dry || !buildId) {
 		note(`dry run — would run \`asc review submit --app ${appId} --version ${version} --build <id> --confirm\``);
 		return;
 	}
-	if (!buildId)
-		throw new ShipError('no processed build id to attach', {
-			hint: '`asc builds list --app ' + appId + '` should show a VALID build; pass --build <id> to pick one explicitly',
-		});
 	const res = await ascMutate(['review', 'submit', '--app', appId, '--version', version, '--build', buildId, '--confirm']);
 	if (!res.ok)
 		throw new ShipError(`asc review submit exited ${res.code}`, {
@@ -264,15 +272,23 @@ export async function run({ args, flags }) {
 	if (dry) {
 		note(`dry run — would poll \`asc builds list --app ${appId} --limit 5\` every ${POLL_MS / 1000}s until VALID`);
 	} else {
-		build = await waitForProcessing(appId, timeout);
+		const expected = strOf(flags.build) ? null : ((await readExpoConfig(cfg))?.ios?.buildNumber ?? null);
+		if (expected) info(`expecting build ${c.cyan(String(expected))} (app.json ios.buildNumber)`);
+		else warn('no ios.buildNumber in app.json — will take the newest listed build, which may not be the one just uploaded');
+		build = await waitForProcessing(appId, timeout, expected ? String(expected) : null);
 		summary.buildId = build?.id ?? null;
 	}
+
+	step('attach build to version');
+	const buildId = build?.id ?? (flags.build == null ? null : String(flags.build));
+	const ver = await ensureVersion({ appId, version, platform: cfg.asc.platform, dry });
+	await attachBuild({ appId, versionId: ver.id, buildId, version, dry });
 
 	step('readiness check');
 	await readinessStep({ appId, version, force, summary });
 
 	step('submit for review');
-	await submitForReview({ cfg, appId, version, build, flags, dry, summary });
+	await submitForReview({ cfg, appId, version, buildId, dry, summary });
 
 	note(`follow up with: ${c.cyan(`ship status --version ${version}`)}`);
 	if (json) process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
