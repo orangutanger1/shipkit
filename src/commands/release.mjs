@@ -7,8 +7,9 @@
 // Steps are imported lazily so that a command module that is missing or broken
 // surfaces as "release: cannot load the meta step" rather than a stack trace at
 // CLI load time, and so `ship release --skip-build` never pays to parse EAS code.
-import { loadConfig, resolveVersion } from '../config.mjs';
+import { loadConfig, requireAppId, resolveVersion } from '../config.mjs';
 import { isDryRun } from '../exec.mjs';
+import { ensureVersion } from '../lib/asc-version.mjs';
 import { errExitCode, errMessage, strOf } from '../lib/util.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
 
@@ -35,6 +36,7 @@ ${c.bold('Flags')}
   ${c.cyan('--dry-run')}        narrate the whole chain, mutate nothing
 
 ${c.bold('Notes')}
+  ${c.dim('A missing App Store version is created before the first step that reads it.')}
   ${c.dim('--dry-run is global state, so every child step inherits it automatically.')}
   ${c.dim('Flags you pass are forwarded verbatim to each step (--profile, --timeout, ...).')}
 `;
@@ -97,6 +99,22 @@ export async function run({ args, flags }) {
 		else if (name === 'submit' && flags['skip-submit']) skip = '--skip-submit';
 		return { name, skip, calls: name === 'meta' ? [['stage'], ['apply']] : [[]] };
 	});
+
+	// preflight, meta and submit all read the App Store version record, and a
+	// new version number has none until someone creates it — so create it once,
+	// up front, rather than letting preflight fail on its absence.
+	if (plan.some((p) => !p.skip && p.name !== 'build')) {
+		step('app store version');
+		if (flags.offline) note('skipped — --offline, App Store Connect is not consulted');
+		else {
+			try {
+				await ensureVersion({ appId: String(requireAppId(cfg)), version, platform: cfg.asc.platform, dry });
+			} catch (err) {
+				if (!force) throw err;
+				warn(`app store version: ${errMessage(err)} — continuing because --force`);
+			}
+		}
+	}
 
 	const results = [];
 	let failed = null;

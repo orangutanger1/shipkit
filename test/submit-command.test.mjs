@@ -18,11 +18,17 @@ const { setDryRun } = await import('../src/exec.mjs');
 const CONFIG = { name: 'Demo', bundleId: 'com.demo.app', version: '1.2.0', asc: { appId: '111' }, eas: { profile: 'production' } };
 
 const VALID_BUILD = { data: [{ id: 'build-9', attributes: { version: '42', processingState: 'VALID', uploadedDate: '2026-09-01' } }] };
+// The App Store version already exists and takes the build: the default for
+// every case that is not about version creation itself.
+const VERSION = [
+	['versions list', { out: { data: [{ id: 'ver-1', attributes: { versionString: '1.2.0', appStoreState: 'PREPARE_FOR_SUBMISSION' } }] } }],
+	['versions attach-build', { out: { data: { id: 'ver-1' } } }],
+];
 const CLEAN_VALIDATE = { summary: { blocking: 0, errors: 0 }, checks: [], remediation: { steps: [] } };
 
 /** @param {{builds?: object, validate?: object, review?: object, extra?: any[]}} [opts] */
 function ascOk({ builds = VALID_BUILD, validate = CLEAN_VALIDATE, review = { data: { id: 'sub-1' } }, extra = [] } = {}) {
-	setBin('asc', [...extra, ['builds list', { out: builds }], ['^validate', { out: validate }], ['review submit', { out: review }]]);
+	setBin('asc', [...extra, ...VERSION, ['builds list', { out: builds }], ['^validate', { out: validate }], ['review submit', { out: review }]]);
 	setBin('npx', [['eas-cli@latest submit', { out: 'uploaded' }]]);
 }
 
@@ -117,7 +123,7 @@ test('validate findings stop the submission, and --force pushes past them', asyn
 
 test('an unreadable validate is unknown, not clean', async () => {
 	ascOk({ validate: null });
-	setBin('asc', [['builds list', { out: VALID_BUILD }], ['review submit', { out: { data: {} } }]]);
+	setBin('asc', [...VERSION, ['builds list', { out: VALID_BUILD }], ['review submit', { out: { data: {} } }]]);
 	const dir = await submitRepo();
 	await assert.rejects(() => submit({ dir, flags: { 'skip-upload': true } }), /cannot confirm the version is submittable/);
 	const { code, out } = await submit({ dir, flags: { 'skip-upload': true, force: true } });
@@ -127,7 +133,7 @@ test('an unreadable validate is unknown, not clean', async () => {
 
 test('a refused review submission surfaces asc stderr and where to check', async () => {
 	ascOk();
-	setBin('asc', [['builds list', { out: VALID_BUILD }], ['^validate', { out: CLEAN_VALIDATE }], ['review submit', { out: '', err: 'version not ready', code: 1 }]]);
+	setBin('asc', [...VERSION, ['builds list', { out: VALID_BUILD }], ['^validate', { out: CLEAN_VALIDATE }], ['review submit', { out: '', err: 'version not ready', code: 1 }]]);
 	setBin('npx', [['eas-cli@latest submit', { out: 'uploaded' }]]);
 	const dir = await submitRepo();
 	await assert.rejects(() => submit({ dir, flags: { 'skip-upload': true } }), /asc review submit exited 1/);
@@ -140,6 +146,7 @@ test('a build with no reportable state yet still resolves once Apple reports one
 	// and has to keep polling — with the real timer — until it clears.
 	await resetCalls();
 	setBin('asc', [
+		...VERSION,
 		['builds list', { out: { data: [{ id: 'b', attributes: {} }] } }],
 		['^validate', { out: CLEAN_VALIDATE }],
 		['review submit', { out: { data: { id: 'sub-1' } } }],
@@ -151,6 +158,7 @@ test('a build with no reportable state yet still resolves once Apple reports one
 		await new Promise((r) => setTimeout(r, 5));
 	}
 	setBin('asc', [
+		...VERSION,
 		['builds list', { out: { data: [{ id: 'b', attributes: { version: '42', processingState: 'VALID', uploadedDate: '2026-09-01' } }] } }],
 		['^validate', { out: CLEAN_VALIDATE }],
 		['review submit', { out: { data: { id: 'sub-1' } } }],
@@ -229,7 +237,7 @@ test('--build names the id explicitly when the processed build did not carry one
 });
 
 test('a refused review submission with no stderr at all still points at where to check', async () => {
-	setBin('asc', [['builds list', { out: VALID_BUILD }], ['^validate', { out: CLEAN_VALIDATE }], ['review submit', { out: '', code: 1 }]]);
+	setBin('asc', [...VERSION, ['builds list', { out: VALID_BUILD }], ['^validate', { out: CLEAN_VALIDATE }], ['review submit', { out: '', code: 1 }]]);
 	setBin('npx', [['eas-cli@latest submit', { out: 'uploaded' }]]);
 	const dir = await submitRepo();
 	// The remediation hint reads asc's stderr; with none captured it must say
@@ -244,7 +252,7 @@ test('a refused review submission with no stderr at all still points at where to
 test('a builds-list call that returns unparseable output is "no builds", not a crash', async () => {
 	// asc() falls back to null on empty/unparseable stdout — a different code
 	// path than an empty `data` array, and it must read the same to the operator.
-	setBin('asc', [['builds list', { out: '' }]]);
+	setBin('asc', [...VERSION, ['builds list', { out: '' }]]);
 	const dir = await submitRepo();
 	await assert.rejects(
 		() => submit({ dir, flags: { 'skip-upload': true, timeout: 1 } }),
@@ -265,4 +273,98 @@ test('--dry-run walks every step without touching Apple', async () => {
 	} finally {
 		setDryRun(false);
 	}
+});
+
+test('a version App Store Connect does not have yet is created, and the build attached before validate', async () => {
+	setBin('asc', [
+		['versions list', { out: { data: [] } }],
+		['versions create', { out: { data: { id: 'ver-new', attributes: { versionString: '1.2.0' } } } }],
+		['versions attach-build', { out: { data: { id: 'ver-new' } } }],
+		['builds list', { out: VALID_BUILD }],
+		['^validate', { out: CLEAN_VALIDATE }],
+		['review submit', { out: { data: { id: 'sub-1' } } }],
+	]);
+	const dir = await submitRepo();
+	const { code, out } = await submit({ dir, flags: { 'skip-upload': true } });
+	assert.equal(code, 0);
+	assert.match(out, /created IOS version 1.2.0/);
+	assert.match(out, /build build-9 attached to version 1.2.0/);
+
+	const order = (await calls()).filter((call) => call.bin === 'asc').map((call) => call.args.slice(0, 2).join(' '));
+	assert.ok(order.indexOf('versions attach-build') < order.indexOf('validate --app'), `attach before validate: ${order}`);
+	const attach = (await calls()).find((call) => call.args[1] === 'attach-build');
+	assert.deepEqual(attach?.args.slice(2, 6), ['--version-id', 'ver-new', '--build', 'build-9']);
+});
+
+test('an existing version is reused, not created again', async () => {
+	ascOk();
+	const dir = await submitRepo();
+	const { code, out } = await submit({ dir, flags: { 'skip-upload': true } });
+	assert.equal(code, 0);
+	assert.match(out, /asc version 1.2.0 exists · PREPARE_FOR_SUBMISSION/);
+	assert.equal((await calls()).filter((call) => call.args[1] === 'create').length, 0);
+});
+
+test('a refused version create stops before validate and says why Apple usually refuses', async () => {
+	setBin('asc', [
+		['versions list', { out: { data: [] } }],
+		['versions create', { out: '', err: 'another version is already editable', code: 1 }],
+		['builds list', { out: VALID_BUILD }],
+	]);
+	const dir = await submitRepo();
+	await assert.rejects(
+		() => submit({ dir, flags: { 'skip-upload': true } }),
+		(err) => /could not create IOS version 1.2.0/.test(err.message) && /another version is already editable/.test(err.hint) && /one editable version/.test(err.hint),
+	);
+	assert.equal((await calls()).filter((call) => call.args[0] === 'validate').length, 0);
+});
+
+test('a create that succeeds without an id is still a failure, since nothing can attach to it', async () => {
+	setBin('asc', [
+		['versions list', { out: { data: [] } }],
+		['versions create', { out: { data: {} } }],
+		['builds list', { out: VALID_BUILD }],
+	]);
+	const dir = await submitRepo();
+	await assert.rejects(() => submit({ dir, flags: { 'skip-upload': true } }), /could not create IOS version/);
+});
+
+test('a refused attach surfaces asc stderr', async () => {
+	setBin('asc', [
+		VERSION[0],
+		['versions attach-build', { out: '', err: 'build is not valid for this version', code: 1 }],
+		['builds list', { out: VALID_BUILD }],
+	]);
+	const dir = await submitRepo();
+	await assert.rejects(
+		() => submit({ dir, flags: { 'skip-upload': true } }),
+		(err) => /attach-build exited 1/.test(err.message) && /not valid for this version/.test(err.hint),
+	);
+});
+
+test('--dry-run narrates the version create and attach without performing them', async () => {
+	setBin('asc', [['versions list', { out: { data: [] } }], ['builds list', { out: VALID_BUILD }], ['^validate', { out: CLEAN_VALIDATE }]]);
+	setBin('npx', [['eas-cli@latest submit', { out: 'uploaded' }]]);
+	const dir = await submitRepo();
+	setDryRun(true);
+	try {
+		const { code, out } = await submit({ dir });
+		assert.equal(code, 0);
+		assert.match(out, /would run `asc versions create --app 111 --version 1.2.0 --platform IOS`/);
+		assert.match(out, /would run `asc versions attach-build --version-id <id> --build <id>`/);
+	} finally {
+		setDryRun(false);
+	}
+});
+
+test('a listed version with no id, or a refused attach with no stderr, is still a named failure', async () => {
+	setBin('asc', [['versions list', { out: { data: [{ attributes: { versionString: '1.2.0' } }] } }], ['builds list', { out: VALID_BUILD }]]);
+	const dir = await submitRepo();
+	await assert.rejects(() => submit({ dir, flags: { 'skip-upload': true } }), /listed version 1.2.0 without an id/);
+
+	setBin('asc', [VERSION[0], ['versions attach-build', { out: '', code: 1 }], ['builds list', { out: VALID_BUILD }]]);
+	await assert.rejects(
+		() => submit({ dir, flags: { 'skip-upload': true } }),
+		(err) => /attach-build exited 1/.test(err.message) && err.hint === 'no stderr',
+	);
 });

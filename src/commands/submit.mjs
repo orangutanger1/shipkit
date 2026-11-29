@@ -10,6 +10,7 @@
 import { loadConfig, readExpoConfig, requireAppId, resolveVersion } from '../config.mjs';
 import { asc, ascMutate, eas, isDryRun } from '../exec.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
+import { attachBuild, ensureVersion } from '../lib/asc-version.mjs';
 import { strOf } from '../lib/util.mjs';
 
 /** @typedef {import('../config.mjs').Config} Config */
@@ -23,8 +24,9 @@ ${c.dim('usage:')} ship submit [flags]
 
   1. ${c.cyan('eas submit')} uploads the latest iOS build to App Store Connect
   2. polls ${c.cyan('asc builds list')} until Apple finishes processing it
-  3. ${c.cyan('asc validate')} runs review's own checks and prints the remediation plan
-  4. ${c.cyan('asc review submit')} attaches the build and submits the version
+  3. finds the App Store version (creating it if missing) and attaches the build
+  4. ${c.cyan('asc validate')} runs review's own checks and prints the remediation plan
+  5. ${c.cyan('asc review submit')} submits the version
 
 ${c.bold('Flags')}
   ${c.cyan('--version <v>')}     version to submit      ${c.dim('(default: app.json expo.version)')}
@@ -214,19 +216,15 @@ async function readinessStep({ appId, version, force, summary }) {
 }
 
 /**
- * @param {{cfg: Config, appId: string, version: string, build: any, flags: Flags, dry: boolean, summary: SubmitSummary}} ctx
+ * `buildId` is non-null outside a dry run: attachBuild refused a missing one.
+ * @param {{cfg: Config, appId: string, version: string, buildId: string|null, dry: boolean, summary: SubmitSummary}} ctx
  * @returns {Promise<void>}
  */
-async function submitForReview({ cfg, appId, version, build, flags, dry, summary }) {
-	const buildId = build?.id ?? (flags.build == null ? null : String(flags.build));
-	if (dry) {
+async function submitForReview({ cfg, appId, version, buildId, dry, summary }) {
+	if (dry || !buildId) {
 		note(`dry run — would run \`asc review submit --app ${appId} --version ${version} --build <id> --confirm\``);
 		return;
 	}
-	if (!buildId)
-		throw new ShipError('no processed build id to attach', {
-			hint: '`asc builds list --app ' + appId + '` should show a VALID build; pass --build <id> to pick one explicitly',
-		});
 	const res = await ascMutate(['review', 'submit', '--app', appId, '--version', version, '--build', buildId, '--confirm']);
 	if (!res.ok)
 		throw new ShipError(`asc review submit exited ${res.code}`, {
@@ -281,11 +279,16 @@ export async function run({ args, flags }) {
 		summary.buildId = build?.id ?? null;
 	}
 
+	step('attach build to version');
+	const buildId = build?.id ?? (flags.build == null ? null : String(flags.build));
+	const ver = await ensureVersion({ appId, version, platform: cfg.asc.platform, dry });
+	await attachBuild({ appId, versionId: ver.id, buildId, version, dry });
+
 	step('readiness check');
 	await readinessStep({ appId, version, force, summary });
 
 	step('submit for review');
-	await submitForReview({ cfg, appId, version, build, flags, dry, summary });
+	await submitForReview({ cfg, appId, version, buildId, dry, summary });
 
 	note(`follow up with: ${c.cyan(`ship status --version ${version}`)}`);
 	if (json) process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);

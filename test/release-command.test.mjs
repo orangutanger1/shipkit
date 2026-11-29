@@ -4,7 +4,7 @@
 // for the reasons they would really refuse for.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { capture, fakeBins, fakeHome, inDir, json, repo, setBin, withFetch } from './fixtures/cmd.mjs';
+import { calls, capture, fakeBins, fakeHome, inDir, json, repo, resetCalls, setBin, withFetch } from './fixtures/cmd.mjs';
 
 await fakeHome();
 await fakeBins(['asc', 'npx']);
@@ -118,4 +118,37 @@ test('a step that succeeds is reported as ran, and the chain finishes clean', as
 	assert.equal(result, 0);
 	assert.match(out, /\bran\b/);
 	assert.doesNotMatch(out, /release completed with failures/);
+});
+
+test('a version App Store Connect does not have yet is created before preflight reads it', async () => {
+	const dir = await releaseRepo();
+	setBin('asc', [
+		['versions list', { out: { data: [] } }],
+		['versions create', { out: { data: { id: 'ver-new' } } }],
+	]);
+	await resetCalls();
+	// preflight still fails here (no listings staged) — what matters is that the
+	// version create ran first.
+	const { out } = await capture(() =>
+		inDir(dir, () => withFetch(async () => json({ items: [] }), () => run({ args: [], flags: { force: true, 'skip-build': true, 'skip-submit': true } }))),
+	);
+	assert.match(out, /created IOS version 1.2.0/);
+	const asc = (await calls()).filter((call) => call.bin === 'asc').map((call) => call.args.slice(0, 2).join(' '));
+	assert.equal(asc.indexOf('versions create'), 1, `create follows the first list: ${asc}`);
+});
+
+test('a refused version create stops the release, or warns under --force', async () => {
+	const dir = await releaseRepo();
+	await assert.rejects(() => release([], { dir, flags: { 'skip-build': true, 'skip-submit': true } }), /could not create IOS version 1.2.0/);
+	const { out } = await release([], { dir, flags: { force: true, 'skip-build': true, 'skip-submit': true } });
+	assert.match(out, /app store version: could not create IOS version 1.2.0.*continuing because --force/);
+});
+
+test('--offline and a build-only chain never consult App Store Connect for the version', async () => {
+	const dir = await releaseRepo();
+	const { out } = await release([], { dir, flags: { offline: true, force: true, 'skip-build': true, 'skip-submit': true } });
+	assert.match(out, /skipped — --offline/);
+	await resetCalls();
+	await release([], { dir, flags: { from: 'build', 'skip-build': true, 'skip-submit': true } });
+	assert.equal((await calls()).filter((call) => call.args[0] === 'versions').length, 0);
 });
