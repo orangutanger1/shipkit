@@ -95,8 +95,11 @@ ship release                     # preflight → meta → build → submit, gate
 
 Every served update is appended to `.asc/ota-log.json` with its commit and
 update group; the short sha is appended to the eas message. `--check` prints the
-commit and the diff since the last logged update — read it before publishing to
-know exactly what ships. `--rollback` republishes an earlier group (default: the
+commit and the diff since the update the branch actually serves (read from the
+update server; one published with plain `eas update` is flagged as missing from
+the log and found through eas) — read it before publishing to know exactly what
+ships. An export OOM-killed (exit 137) retries once at `--max-workers 2`; set
+`ota.maxWorkers` on a small host to skip the failed try. `--rollback` republishes an earlier group (default: the
 one before the current) and verifies it is served; it refuses a group built for
 another runtime. Rolling back by hand is `eas update:republish --group <id>`.
 
