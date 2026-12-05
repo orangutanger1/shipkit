@@ -157,9 +157,23 @@ test('a large tracked tree is named before upload until .easignore drops .git', 
 		await writeFile(join(dir, '.easignore'), 'ml/\nstore/\n');
 		assert.match(await once(), /add \.git to \.easignore/);
 
+		// eas-cli asks ignore().ignores('.git'): a trailing slash never matches it.
 		await writeFile(join(dir, '.easignore'), 'ml/\n/.git/\n');
+		assert.match(await once(), /write \.git in \.easignore, not \.git\//);
+
+		await writeFile(join(dir, '.easignore'), 'ml/\n/.git\n');
 		assert.doesNotMatch(await once(), /EAS will upload/);
 	} finally {
 		delete process.env.SHIP_UPLOAD_WARN_MB;
 	}
+});
+
+test('easignoreDropsGit matches eas-cli: bare .git only, last rule wins', async () => {
+	const { easignoreDropsGit } = await import('../src/commands/build.mjs');
+	for (const r of ['.git', '/.git', '**/.git', '.git*', '# x\nml/\n.git'])
+		assert.equal(easignoreDropsGit(r).ignored, true, r);
+	for (const r of ['.git/', '/.git/', 'ml/', '', '.git\n!.git', '# .git'])
+		assert.equal(easignoreDropsGit(r).ignored, false, r);
+	assert.equal(easignoreDropsGit('.git/').slashOnly, true);
+	assert.equal(easignoreDropsGit('ml/').slashOnly, false);
 });
