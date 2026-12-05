@@ -18,7 +18,7 @@ import { strOf } from '../lib/util.mjs';
 /** @typedef {import('../lib/util.mjs').SubCtx} SubCtx */
 
 export const help = `
-${c.bold('ship submit')} ${c.dim('— upload the latest build and submit it for App Review')}
+${c.bold('ship submit')} ${c.dim('— upload the latest build and submit it for App Review (or stop at TestFlight)')}
 
 ${c.dim('usage:')} ship submit [flags]
 
@@ -28,9 +28,13 @@ ${c.dim('usage:')} ship submit [flags]
   4. ${c.cyan('asc validate')} runs review's own checks and prints the remediation plan
   5. ${c.cyan('asc review submit')} submits the version
 
+  With ${c.cyan('--testflight')} it stops after step 2: the build is on TestFlight, no
+  App Store version is created or touched, nothing goes to review.
+
 ${c.bold('Flags')}
   ${c.cyan('--version <v>')}     version to submit      ${c.dim('(default: app.json expo.version)')}
   ${c.cyan('--profile <name>')}  EAS submit profile     ${c.dim('(default: eas.profile from ship.config.json)')}
+  ${c.cyan('--testflight')}      upload and wait for processing only — no version, no review
   ${c.cyan('--skip-upload')}     the build is already in ASC — start at the poll
   ${c.cyan('--timeout <s>')}     seconds to wait for processing ${c.dim('(default: 900)')}
   ${c.cyan('--force')}           submit even though validate reported problems
@@ -158,7 +162,7 @@ const LEVEL_MARK = { error: () => c.red('✗'), warning: () => c.yellow('!'), in
  * What each step records for `--json`. `validated` and `buildId` start null
  * rather than false: "we never got that far" is a different answer from "it
  * failed", and a resumed run has to be able to say which.
- * @typedef {{app: string, version: string, uploaded: boolean, buildId: string|null, validated: boolean|null, submitted: boolean, dryRun: boolean}} SubmitSummary
+ * @typedef {{app: string, version: string, uploaded: boolean, buildId: string|null, validated: boolean|null, submitted: boolean, testflight: boolean, dryRun: boolean}} SubmitSummary
  */
 
 /** @param {{cfg: Config, profile: string, summary: SubmitSummary}} ctx @returns {Promise<void>} */
@@ -235,6 +239,21 @@ async function submitForReview({ cfg, appId, version, buildId, dry, summary }) {
 	good(`${cfg.name} ${version} submitted for review (build ${buildId})`);
 }
 
+/**
+ * The end of a `--testflight` run. It stops before the App Store version on
+ * purpose: a version created and a build attached is App Store state someone
+ * then has to notice and undo, and "put it on TestFlight" asked for neither.
+ * @param {{cfg: Config, version: string, dry: boolean, json: boolean, summary: SubmitSummary}} ctx
+ * @returns {number}
+ */
+function stopAtTestFlight({ cfg, version, dry, json, summary }) {
+	good(dry ? 'dry run — would stop here, on TestFlight' : `${cfg.name} ${version} is on TestFlight — not submitted for review`);
+	note('if TestFlight shows "Missing Compliance", answer it there — or set ios.config.usesNonExemptEncryption in app.json so it never asks');
+	note(`to send this build to review: ${c.cyan(`ship submit --skip-upload --version ${version}`)}`);
+	if (json) process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+	return 0;
+}
+
 /** @param {SubCtx} ctx @returns {Promise<number>} */
 export async function run({ args, flags }) {
 	if (args.length)
@@ -249,16 +268,22 @@ export async function run({ args, flags }) {
 	const timeout = Number(flags.timeout ?? 900);
 	const force = !!flags.force;
 	const json = !!flags.json;
+	const testflight = !!flags.testflight;
 	const dry = isDryRun();
 
 	if (!Number.isFinite(timeout) || timeout <= 0)
 		throw new ShipError(`submit: --timeout must be a positive number of seconds (got "${flags.timeout}")`);
 
-	heading(`submit ${cfg.name} ${version}`);
+	if (testflight && force)
+		throw new ShipError('submit: --force has nothing to override with --testflight', {
+			hint: '--testflight never validates or submits; drop --force',
+		});
+
+	heading(`submit ${cfg.name} ${version}${testflight ? ' to TestFlight' : ''}`);
 	info(`app ${c.cyan(appId)} · profile ${c.cyan(profile)} · processing budget ${c.cyan(`${timeout}s`)}`);
 
 	/** @type {SubmitSummary} */
-	const summary = { app: appId, version, uploaded: false, buildId: null, validated: null, submitted: false, dryRun: dry };
+	const summary = { app: appId, version, uploaded: false, buildId: null, validated: null, submitted: false, testflight, dryRun: dry };
 
 	if (flags['skip-upload']) {
 		step('eas submit');
@@ -278,6 +303,8 @@ export async function run({ args, flags }) {
 		build = await waitForProcessing(appId, timeout, expected ? String(expected) : null);
 		summary.buildId = build?.id ?? null;
 	}
+
+	if (testflight) return stopAtTestFlight({ cfg, version, dry, json, summary });
 
 	step('attach build to version');
 	const buildId = build?.id ?? (flags.build == null ? null : String(flags.build));

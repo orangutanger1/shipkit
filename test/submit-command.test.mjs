@@ -368,3 +368,48 @@ test('a listed version with no id, or a refused attach with no stderr, is still 
 		(err) => /attach-build exited 1/.test(err.message) && err.hint === 'no stderr',
 	);
 });
+
+test('--testflight uploads and waits, then stops before any App Store version or review', async () => {
+	ascOk();
+	const dir = await submitRepo();
+	const { code, out } = await submit({ dir, flags: { testflight: true, json: true } });
+	assert.equal(code, 0);
+	assert.match(out, /submit Demo 1\.2\.0 to TestFlight/);
+	assert.match(out, /binary uploaded to App Store Connect/);
+	assert.match(out, /build 42 \(2026-09-01\) processed/);
+	assert.match(out, /on TestFlight — not submitted for review/);
+	assert.match(out, /ship submit --skip-upload --version 1\.2\.0/);
+
+	const touched = JSON.stringify(await calls());
+	assert.doesNotMatch(touched, /versions/, 'no App Store version listed, created or attached');
+	assert.doesNotMatch(touched, /validate/);
+	assert.doesNotMatch(touched, /review/);
+	assert.match(touched, /builds/, 'it did poll processing');
+
+	const summary = JSON.parse(out.slice(out.lastIndexOf('{')));
+	assert.equal(summary.testflight, true);
+	assert.equal(summary.uploaded, true);
+	assert.equal(summary.buildId, 'build-9');
+	assert.equal(summary.submitted, false);
+	assert.equal(summary.validated, null);
+});
+
+test('--testflight refuses --force, which it would never use', async () => {
+	const dir = await submitRepo();
+	await assert.rejects(() => submit({ dir, flags: { testflight: true, force: true } }), /--force has nothing to override with --testflight/);
+});
+
+test('--testflight --dry-run narrates the upload and poll and stops there', async () => {
+	ascOk();
+	const dir = await submitRepo();
+	setDryRun(true);
+	try {
+		const { code, out } = await submit({ dir, flags: { testflight: true } });
+		assert.equal(code, 0);
+		assert.match(out, /dry run — nothing uploaded/);
+		assert.match(out, /would stop here, on TestFlight/);
+		assert.doesNotMatch(out, /attach build to version/);
+	} finally {
+		setDryRun(false);
+	}
+});
