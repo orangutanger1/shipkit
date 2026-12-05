@@ -5,12 +5,19 @@
 // moment a binary was built, `ship ota` has nothing to diff the working tree
 // against and must refuse every update. Build is therefore the only writer of
 // .asc/native-lock.json, and OTA is only ever as trustworthy as this step.
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join, relative } from 'node:path';
 import { loadConfig, resolveVersion } from '../config.mjs';
 import { eas } from '../exec.mjs';
 import { ShipError, c, good, heading, info, note, step, warn } from '../log.mjs';
+import { linkedWorktree, trackedSize } from '../lib/git.mjs';
 import { nativeConfigFingerprint, nativeFingerprint, readLock, writeLock } from '../lib/native.mjs';
 
 /** @typedef {import('../lib/util.mjs').Flags} Flags */
+
+/** Above this many tracked megabytes with no .easignore, say what is being uploaded. */
+const UPLOAD_WARN_MB = Number(process.env.SHIP_UPLOAD_WARN_MB) || 250;
 
 export const help = `
 ${c.bold('ship build')} ${c.dim('— EAS cloud build for iOS, and the OTA baseline it leaves behind')}
@@ -32,7 +39,57 @@ ${c.bold('Flags')}
 ${c.bold('Notes')}
   ${c.dim('--local is rejected: local iOS builds need macOS + Xcode.')}
   ${c.dim('With --no-wait the baseline is recorded at queue time, not build time.')}
+  ${c.dim('A build is not on TestFlight until it is uploaded: `ship submit --testflight`.')}
+  ${c.dim(`Warns when git tracks over ${UPLOAD_WARN_MB} MB and .easignore does not list .git (EAS uploads it).`)}
 `;
+
+/** @param {number} bytes */
+const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
+
+/** @param {string} line @returns {boolean} */
+const namesGit = (line) => ['.git', '.git/', '/.git', '/.git/'].includes(line.trim());
+
+/**
+ * What eas-cli uploads, read from its source (vcs/clients/git.js): a
+ * `git clone --depth 1` of the repo, so its `.git` holds every file tracked
+ * at HEAD. A .easignore deletes the ignored files from the copy, but deletes
+ * `.git` itself only when it names `.git`. So excluding `ml/` in .easignore
+ * still uploads `ml/` — inside `.git`. That is how glovebox's 1.3.4 build
+ * (2026-12-04) sent 1012 MB, with a .easignore that listed every large folder.
+ *
+ * Warns when git tracks more than the threshold and `.git` will ride along,
+ * with the entries that are actually large.
+ * @param {string} appDir
+ */
+async function warnLargeUpload(appDir) {
+	const easignore = join(appDir, '.easignore');
+	const rules = existsSync(easignore) ? await readFile(easignore, 'utf8') : null;
+	if (rules?.split('\n').some(namesGit)) return;
+	const size = await trackedSize(appDir);
+	if (!size || size.total < UPLOAD_WARN_MB * 1e6) return;
+	warn(`EAS will upload ~${mb(size.total)}: its archive keeps .git, a clone holding every tracked file`);
+	for (const { entry, bytes } of size.byEntry.slice(0, 5)) note(`${mb(bytes).padStart(8)}  ${entry}`);
+	note(
+		rules === null
+			? 'add a .easignore with .git plus what the native build does not read — it replaces .gitignore for EAS, so copy that in too'
+			: 'add .git to .easignore — without it, every path .easignore excludes is still uploaded inside .git',
+	);
+}
+
+/**
+ * No baseline here may only mean "not in this worktree". Say where the real
+ * one is, so a merge carries it instead of an OTA being judged against the
+ * wrong binary.
+ * @param {string} root the repo root holding .asc/
+ */
+async function noteWorktreeBaseline(root) {
+	const wt = await linkedWorktree(root);
+	if (!wt) return;
+	const mainLock = join(wt.main, relative(wt.top, root), '.asc', 'native-lock.json');
+	if (!existsSync(mainLock)) return;
+	warn(`this is a git worktree; the main checkout has its own baseline at ${c.cyan(mainLock)}`);
+	note('the baseline written here is for this branch\'s binary — carry it to the main checkout when the branch merges, or `ship ota` there keeps judging against the old one');
+}
 
 /** `--no-wait` and `--wait=false` both mean "queue it and return".
  * @param {Flags} flags
@@ -71,7 +128,12 @@ export async function run({ args, flags }) {
 
 	const previous = await readLock(cfg);
 	if (previous) note(`previous baseline: ${previous.version} recorded ${previous.builtAt}`);
-	else note('no baseline on record yet — this build establishes the first one');
+	else {
+		note('no baseline on record yet — this build establishes the first one');
+		await noteWorktreeBaseline(cfg.root);
+	}
+
+	await warnLargeUpload(cfg.paths.app);
 
 	step('eas build');
 	const res = await eas(
@@ -114,6 +176,9 @@ export async function run({ args, flags }) {
 		warn(
 			'baseline recorded at queue time — if this build fails, re-run `ship build` before trusting `ship ota`',
 		);
+	// The build lives on EAS until something uploads it. Saying so here is
+	// cheaper than "I don't see it on TestFlight" an hour later.
+	note(`${wait ? 'built' : 'queued'}, not uploaded — next: ${c.cyan('ship submit --testflight')} (TestFlight only) or ${c.cyan('ship submit')} (TestFlight + App Review)`);
 
 	if (json)
 		process.stdout.write(

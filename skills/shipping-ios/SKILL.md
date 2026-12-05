@@ -75,7 +75,8 @@ ship build                       # EAS production build; records the native fing
 ship ota --check                 # safe? which commit? what changed since the last OTA?
 ship ota --message "…"           # publish (2–3 min — run it in the background)
 ship ota --rollback [previous|<id>]
-ship submit
+ship submit --testflight         # upload + wait for processing; no version, no review
+ship submit                      # upload, attach, validate, submit for App Review
 ship release                     # preflight → meta → build → submit, gated at every step
 ```
 

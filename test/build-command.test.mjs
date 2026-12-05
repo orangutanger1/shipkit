@@ -92,3 +92,74 @@ test('--dry-run queues nothing and leaves the lock exactly as it was', async () 
 		setDryRun(false);
 	}
 });
+
+// Real git: the worktree and size checks read what git reports, so a fake
+// binary would only test the fake.
+const { execFileSync } = await import('node:child_process');
+const { writeFile, mkdir } = await import('node:fs/promises');
+/** @param {string} dir @param {...string} args */
+const git = (dir, ...args) =>
+	execFileSync('git', ['-C', dir, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { stdio: 'pipe' }).toString();
+/** @param {string} dir */
+const commitAll = (dir) => {
+	git(dir, 'init', '-q', '-b', 'main');
+	git(dir, 'add', '-A');
+	git(dir, 'commit', '-qm', 'init');
+};
+
+test('a finished build says it is not on TestFlight yet and names the next command', async () => {
+	const dir = await buildRepo();
+	const { out } = await build({ dir });
+	assert.match(out, /built, not uploaded — next: ship submit --testflight/);
+
+	const queued = await buildRepo();
+	const { out: q } = await build({ dir: queued, flags: { 'no-wait': true } });
+	assert.match(q, /queued, not uploaded/);
+});
+
+test('a worktree with no baseline points at the main checkout\'s baseline', async () => {
+	const main = await buildRepo({ '.gitignore': '.asc/\n' });
+	commitAll(main);
+	await mkdir(join(main, '.asc'), { recursive: true });
+	await writeFile(join(main, '.asc', 'native-lock.json'), '{"version":"1.1.0"}');
+	const wt = `${main}-wt`;
+	git(main, 'worktree', 'add', '-q', '-b', 'feat', wt);
+
+	const { out } = await build({ dir: wt });
+	assert.match(out, /no baseline on record yet/);
+	assert.match(out, /this is a git worktree; the main checkout has its own baseline/);
+	assert.ok(out.includes(join(main, '.asc', 'native-lock.json')));
+
+	// The main checkout itself is not a linked worktree: no warning there.
+	await writeFile(join(main, '.asc', 'native-lock.json'), '');
+	const { out: m } = await build({ dir: main });
+	assert.doesNotMatch(m, /this is a git worktree/);
+});
+
+test('a large tracked tree is named before upload until .easignore drops .git', async () => {
+	process.env.SHIP_UPLOAD_WARN_MB = '1';
+	try {
+		const { run: freshRun } = await import(`../src/commands/build.mjs?mb=${Date.now()}`);
+		const dir = await buildRepo({ 'ml/weights.bin': 'x'.repeat(2_000_000), 'store/a.png': 'y'.repeat(10) });
+		commitAll(dir);
+		const once = async () => {
+			await resetCalls();
+			setBin('npx', [['eas-cli@latest build', { out: '' }]]);
+			return (await capture(() => inDir(dir, () => freshRun({ args: [], flags: {} })))).out;
+		};
+
+		const none = await once();
+		assert.match(none, /EAS will upload ~2 MB/);
+		assert.match(none, /2 MB {2}ml\//, 'largest entry listed first');
+		assert.match(none, /add a \.easignore with \.git/);
+
+		// Excluding the folder is not enough: it still rides along inside .git.
+		await writeFile(join(dir, '.easignore'), 'ml/\nstore/\n');
+		assert.match(await once(), /add \.git to \.easignore/);
+
+		await writeFile(join(dir, '.easignore'), 'ml/\n/.git/\n');
+		assert.doesNotMatch(await once(), /EAS will upload/);
+	} finally {
+		delete process.env.SHIP_UPLOAD_WARN_MB;
+	}
+});
