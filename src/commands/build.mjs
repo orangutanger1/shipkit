@@ -40,14 +40,40 @@ ${c.bold('Notes')}
   ${c.dim('--local is rejected: local iOS builds need macOS + Xcode.')}
   ${c.dim('With --no-wait the baseline is recorded at queue time, not build time.')}
   ${c.dim('A build is not on TestFlight until it is uploaded: `ship submit --testflight`.')}
-  ${c.dim(`Warns when git tracks over ${UPLOAD_WARN_MB} MB and .easignore does not list .git (EAS uploads it).`)}
+  ${c.dim(`Warns when git tracks over ${UPLOAD_WARN_MB} MB and .easignore does not drop .git (EAS uploads it; write .git, not .git/).`)}
 `;
 
 /** @param {number} bytes */
 const mb = (bytes) => `${Math.round(bytes / 1e6)} MB`;
 
-/** @param {string} line @returns {boolean} */
-const namesGit = (line) => ['.git', '.git/', '/.git', '/.git/'].includes(line.trim());
+/**
+ * Whether eas-cli will delete `.git` from its clone: it asks the `ignore`
+ * package `ignores('.git')`, and there a pattern with a trailing slash matches
+ * directories only, which the bare path `.git` is not. So `.git/` and `/.git/`
+ * keep `.git` in the upload (glovebox build 56, 2026-12-04: still 1012 MB).
+ * Last matching rule wins, as in gitignore.
+ * @param {string} rules
+ * @returns {{ ignored: boolean, slashOnly: boolean }}
+ */
+export function easignoreDropsGit(rules) {
+	let ignored = false;
+	let slashOnly = false;
+	for (const raw of rules.split('\n')) {
+		const line = raw.trim();
+		if (!line || line.startsWith('#')) continue;
+		const negated = line.startsWith('!');
+		const body = (negated ? line.slice(1) : line).replace(/^(\*\*\/|\/)/, '');
+		const glob = (pat) =>
+			new RegExp(`^${pat.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]')}$`);
+		if (glob(body).test('.git')) {
+			ignored = !negated;
+			if (!negated) slashOnly = false;
+		} else if (!negated && body.endsWith('/') && glob(body.slice(0, -1)).test('.git')) {
+			slashOnly = true;
+		}
+	}
+	return { ignored, slashOnly: !ignored && slashOnly };
+}
 
 /**
  * What eas-cli uploads, read from its source (vcs/clients/git.js): a
@@ -64,7 +90,8 @@ const namesGit = (line) => ['.git', '.git/', '/.git', '/.git/'].includes(line.tr
 async function warnLargeUpload(appDir) {
 	const easignore = join(appDir, '.easignore');
 	const rules = existsSync(easignore) ? await readFile(easignore, 'utf8') : null;
-	if (rules?.split('\n').some(namesGit)) return;
+	const git = rules === null ? null : easignoreDropsGit(rules);
+	if (git?.ignored) return;
 	const size = await trackedSize(appDir);
 	if (!size || size.total < UPLOAD_WARN_MB * 1e6) return;
 	warn(`EAS will upload ~${mb(size.total)}: its archive keeps .git, a clone holding every tracked file`);
@@ -72,7 +99,9 @@ async function warnLargeUpload(appDir) {
 	note(
 		rules === null
 			? 'add a .easignore with .git plus what the native build does not read — it replaces .gitignore for EAS, so copy that in too'
-			: 'add .git to .easignore — without it, every path .easignore excludes is still uploaded inside .git',
+			: git?.slashOnly
+				? 'write .git in .easignore, not .git/ — eas-cli tests the bare path .git, which a trailing-slash rule never matches'
+				: 'add .git to .easignore — without it, every path .easignore excludes is still uploaded inside .git',
 	);
 }
 
