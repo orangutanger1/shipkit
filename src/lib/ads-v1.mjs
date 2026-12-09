@@ -333,6 +333,36 @@ export function reportBodyV1({ from, to, filters = [], offset = 0, pageSize = 10
 	};
 }
 
+/**
+ * Whether each campaign is actually serving, from v1's system status — what
+ * `ship status` shows beside the spend. Verified live 2026-12-08: `systemStatus`
+ * is RUNNING or NOT_RUNNING; `systemStatusReasons` says why one stopped
+ * (`PAUSED_BY_USER`, …); `systemStatusLimitingReasons` says what throttles one
+ * that runs. Stopped campaigns are grouped by reason, limited ones named.
+ * @param {Json[]} rows
+ * @returns {{total: number, running: number, stopped: Record<string, number>, limited: {name: string, reasons: string[]}[]}}
+ */
+export function campaignHealth(rows) {
+	/** @type {Record<string, number>} */
+	const stopped = {};
+	/** @type {{name: string, reasons: string[]}[]} */
+	const limited = [];
+	let running = 0;
+	for (const row of rows) {
+		const r = asObj(row);
+		const why = (/** @type {string} */ key) => (Array.isArray(r[key]) ? r[key].map(String) : []);
+		if (r.systemStatus === 'RUNNING') {
+			running += 1;
+			const limits = why('systemStatusLimitingReasons');
+			if (limits.length) limited.push({ name: String(r.name ?? r.id ?? ''), reasons: limits });
+			continue;
+		}
+		const reasons = why('systemStatusReasons');
+		for (const reason of reasons.length ? reasons : ['UNKNOWN']) stopped[reason] = (stopped[reason] ?? 0) + 1;
+	}
+	return { total: rows.length, running, stopped, limited };
+}
+
 /** A report answer's rows: `result.rows`, not the bare `result` array of a `/query`.
  * @type {(payload: Json|undefined) => JsonObject[]}
  */

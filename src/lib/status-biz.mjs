@@ -4,7 +4,8 @@
 import { asc } from '../exec.mjs';
 import { LIMITS } from '../config.mjs';
 import { ShipError, c, note } from '../log.mjs';
-import { recentCampaigns } from './ads-client.mjs';
+import { listCampaigns, recentCampaigns } from './ads-client.mjs';
+import { campaignHealth } from './ads-v1.mjs';
 import { DASH } from './fmt.mjs';
 import { keywordList, readStaged } from './locales.mjs';
 import { otaSafety } from './native.mjs';
@@ -24,7 +25,7 @@ import { apiKey, listEntitlements, listOfferings, listPackages, listProducts, re
 /**
  * @typedef {{configured: false, storage: Json}} AdsUnconfigured
  * @typedef {{configured: true, org: null}} AdsNoOrg
- * @typedef {{configured: true, org: string, campaigns: number, spend: number, installs: number, taps: number, impressions: number, cpi: number|null}} AdsFull
+ * @typedef {{configured: true, org: string, campaigns: number, spend: number, installs: number, taps: number, impressions: number, cpi: number|null, health?: ReturnType<typeof campaignHealth>|null}} AdsFull
  * @typedef {AdsUnconfigured|AdsNoOrg|AdsFull} AdsData
  */
 /** @typedef {import('./util.mjs').Json} Json */
@@ -96,7 +97,7 @@ export async function collectAds(ctx) {
 	// A report that will not come back reads as an idle account, as it always
 	// has here: the section is a glance, and `ship ads report` is the place to
 	// find out why.
-	const rows = await recentCampaigns(String(org), 7).catch(() => []);
+	const [rows, live] = await Promise.all([recentCampaigns(String(org), 7).catch(() => []), listCampaigns(String(org)).catch(() => null)]);
 	const totals = { spend: 0, installs: 0, taps: 0, impressions: 0 };
 	for (const r of rows) {
 		totals.spend += r.spend;
@@ -110,6 +111,7 @@ export async function collectAds(ctx) {
 		campaigns: rows.length,
 		...totals,
 		cpi: totals.installs ? totals.spend / totals.installs : null,
+		health: live ? campaignHealth(live) : null,
 	};
 }
 
@@ -129,7 +131,20 @@ export function renderAds(d) {
 		['installs (7d)', String(d.installs)],
 		['taps (7d)', String(d.taps)],
 		['cpi', d.cpi === null ? c.dim(DASH) : d.cpi.toFixed(2)],
+		...(d.health ? [/** @type {[string, string]} */ (['serving', healthLine(d.health)])] : []),
 	]);
+	for (const l of d.health?.limited ?? []) note(c.yellow(`${l.name}: running, limited by ${l.reasons.join(', ')}`));
+}
+
+/**
+ * `3/4 running · stopped: PAUSED_BY_USER ×1`.
+ * @param {{total: number, running: number, stopped: Record<string, number>}} h @returns {string}
+ */
+function healthLine(h) {
+	const stopped = Object.entries(h.stopped).map(([why, n]) => `${why} ×${n}`).join(', ');
+	const head = `${h.running}/${h.total} running`;
+	if (!stopped) return h.total ? c.green(head) : c.dim('no campaigns');
+	return `${head} ${c.dim('·')} ${c.yellow(`stopped: ${stopped}`)}`;
 }
 
 /* -------------------------------------------------------------- listing -- */

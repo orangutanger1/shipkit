@@ -344,11 +344,22 @@ does with it:
 - `--contains <stem> --seeds` prints the matching terms as one comma list for
   `ship aso harvest --seeds`, which finds the long tail from those heads.
 
-### 6. Campaign health in `ship status ads`
+### 6. Campaign health in `ship status` — **done**
 
-`systemStatusLimitingReasons` on the campaign object says why a campaign is not
-running. Incomplete as specified: the endpoint identifying *which* storefront is
-affected is "shared later" in the preview doc.
+Verified live 2026-12-08 on campaigns and ad groups:
+
+| Field | Values seen |
+| --- | --- |
+| `systemStatus` | `RUNNING`, `NOT_RUNNING` |
+| `systemStatusReasons` | why one is not running: `PAUSED_BY_USER` |
+| `systemStatusLimitingReasons` | what throttles one that runs (empty on this account) |
+| `displayStatus` | `PAUSED`; ad groups under a paused campaign: `CAMPAIGN_ON_HOLD` |
+
+`ship status --section ads` adds a `serving` line, e.g.
+`0/4 running · stopped: PAUSED_BY_USER ×4`, and names each running campaign that
+has limiting reasons. The per-storefront detail the preview guide promised
+"later" is still not there; the eligibility gate (backlog 2) covers the
+storefront half before a sync.
 
 ### 7. Attribution loop (needs app-side work)
 
