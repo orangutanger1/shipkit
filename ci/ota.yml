@@ -67,6 +67,8 @@ jobs:
           # The runner's .asc/ota-log.json dies with it; the row goes to the
           # summary so the update id and commit can be copied into the repo's log.
           if [ -f .asc/ota-log.json ]; then
+            # Literal backticks (a Markdown fence) and a node script: nothing here should expand.
+            # shellcheck disable=SC2016
             printf '\n```json\n%s\n```\n' "$(node -e 'const l=require("./.asc/ota-log.json");console.log(JSON.stringify(l.slice(-1),null,2))')" >> "$GITHUB_STEP_SUMMARY"
           fi
 

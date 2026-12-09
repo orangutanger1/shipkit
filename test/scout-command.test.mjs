@@ -10,6 +10,9 @@ import test from 'node:test';
 import { capture, fakeBins, inDir, json, repo, withFetch } from './fixtures/cmd.mjs';
 import { STOREFRONT } from './fixtures/storefront.mjs';
 
+// `scout new` scaffolds through `ship new`, which asks asc for the app id —
+// never fatal, but asc has to exist. CI has none, so a fake answers nothing.
+await fakeBins(['asc']);
 const { run } = await import('../src/commands/scout.mjs');
 
 const APPS = STOREFRONT['period tracker'].apps;
