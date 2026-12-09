@@ -27,7 +27,7 @@ import { checkAdsConfig } from './lib/asa.mjs';
 /** The `revenuecat` block. `key` names a per-project key file instead of the ambient one. */
 /** @typedef {{projectId: string|null, appId: string|null, entitlement: string|null, keyEnv: string|null, key?: string|null}} RevenuecatConfig */
 /** The `ads` block: Apple Search Ads spend settings. `targetCpi`/`subPrice` are coherence-checked at load. */
-/** @typedef {{orgId: string|null, dir: string, targetCpi: number|null, subPrice: number|null, retentionMonths: number, seedBid: number|null, baselineInstallRate: number, minTaps: number|null, retain: number}} AdsConfig */
+/** @typedef {{orgId: string|null, dir: string, targetCpi: number|null, subPrice: number|null, retentionMonths: number, seedBid: number|null, baselineInstallRate: number, minTaps: number|null, retain: number, genre: string|null}} AdsConfig */
 /** The `aso` block: keyword seeds and the autocomplete-mining floor. */
 /** @typedef {{dir: string, seeds: string[], seedsByLocale: Record<string, string[]>, minVolume: number}} AsoConfig */
 /** The `loc` block: which locale is authored and where the glossary lives. */
@@ -109,6 +109,7 @@ const DEFAULTS = {
 		baselineInstallRate: 0.4,
 		minTaps: null,
 		retain: 12,
+		genre: null,
 	},
 	aso: { dir: 'aso', seeds: [], seedsByLocale: {}, minVolume: 0 },
 	loc: { sourceLocale: null, glossary: 'store/glossary.json' },

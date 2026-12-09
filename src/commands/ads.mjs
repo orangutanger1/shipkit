@@ -23,6 +23,7 @@ import {
 } from '../lib/ads-apply.mjs';
 import { scoredTerms, writeArtifact, writePaidTerms } from '../lib/ads-artifacts.mjs';
 import { v1Account, v1Me } from '../lib/ads-http.mjs';
+import { movers, popularityWindow, printPopularity, pullPopularity, requireGenre } from '../lib/ads-popularity.mjs';
 import { printMining, printReport, printSnapshot } from '../lib/ads-print.mjs';
 import {
 	buildPlan, convertingTerms, decide, parseSplit, planBindings, printPlan, renderOnly, renderPlan, searchTermRows,
@@ -61,7 +62,8 @@ ${c.dim('usage:')} ship ads [subcommand] [flags]
   ${c.cyan('snapshot')}   read the live account — ids, statuses, bids, negatives, performance
   ${c.cyan('sync')}       reconcile campaign-plan.json with the live account, by object id
   ${c.cyan('mine')}       search-term report → negative keywords + Exact promotions + ASO feedback
-  ${c.cyan('v1')}         probe the Platform API v1 account this repo would migrate to
+  ${c.cyan('popularity')} top-500 search terms in your genre, week over week ${c.dim('(--contains car --seeds → ship aso harvest --seeds)')}
+  ${c.cyan('v1')}         probe the Platform API v1 account: one read, then every campaign
 ${c.bold('Flags')}
   ${c.cyan('--org <id>')}          Apple Ads organization id ${c.dim('(default: ads.orgId in ship.config.json)')}
   ${c.cyan('--campaign <id>')}     campaign id ${c.dim('(keywords, report; mine: one campaign instead of all)')}
@@ -69,7 +71,7 @@ ${c.bold('Flags')}
   ${c.cyan('--level <l>')}         ${c.dim('report')} campaign${c.dim('|')}ad-group${c.dim('|')}keyword${c.dim('|')}search-term ${c.dim('(default: campaign)')}
   ${c.cyan('--from --to')}         report window ${c.dim('YYYY-MM-DD, default: 7 days (report) / 30 days (mine)')}
   ${c.cyan('--locale <l>')}        aso locale to plan from, and to feed paid winners back into ${c.dim('(default: asc.primaryLocale)')}
-  ${c.cyan('--top <n>')}           keywords to plan ${c.dim('(default: 15)')}
+  ${c.cyan('--top <n>')}           keywords to plan ${c.dim('(default: 15)')} · ${c.dim('popularity')} rows to show ${c.dim('(default: 25)')}
   ${c.cyan('--budget <n>')}        total daily ${c.bold('campaign')} budget in USD ${c.dim('(default: 10; Apple has no ad-group budget)')}
   ${c.cyan('--split <a/b/c/d>')}   exact/discovery/competitor/brand ratio ${c.dim('(default: 50/25/15/10)')}
   ${c.cyan('--bid <n>')}           seed bid per tap, overriding the realised CPT ${c.dim('(default: measured, else ads.seedBid, else $0.60)')}
@@ -85,6 +87,11 @@ ${c.bold('Flags')}
   ${c.cyan('--force')}             ${c.dim('sync')} overwrite values changed outside ship ${c.dim('(the plan wins)')} · ${c.dim('plan')} replan over a plan bound to a live account
   ${c.cyan('--adopt')}             ${c.dim('sync')} record live values into the plan instead ${c.dim('(the account wins)')}
   ${c.cyan('--no-ltv-check')}      ${c.dim('plan, sync')} skip the RevenueCat monetisation check
+  ${c.cyan('--genre <g>')}         ${c.dim('popularity')} Apple Ads genre ${c.dim('(default: ads.genre; utilities → PRODUCTIVITY_UTILITIES)')}
+  ${c.cyan('--country <cc>')}      ${c.dim('popularity')} storefront ${c.dim('(default: US)')}
+  ${c.cyan('--contains <text>')}   ${c.dim('popularity')} only terms containing it
+  ${c.cyan('--monthly')}           ${c.dim('popularity')} last two months instead of the last two weeks
+  ${c.cyan('--seeds')}             ${c.dim('popularity')} print the terms as one comma list, for ${c.cyan('ship aso harvest --seeds')}
   ${c.cyan('--json')}              machine-readable output
 ${c.dim('Credentials are separate from ASC: app-ads.apple.com → Account Settings → API.')}
 ${c.dim('`ship ads plan` needs no Apple Ads credentials at all.')}
@@ -551,7 +558,31 @@ async function v1({ flags, account = v1Account }) {
 	return 0;
 }
 
-const SUB = { status, login, campaigns, keywords, report, plan, snapshot, sync, mine, v1 };
+/**
+ * `ship ads popularity` — Apple's search-term popularity leaderboard for one
+ * genre and storefront: the top 500 terms, and how each moved since the period
+ * before. Read-only; it spends nothing.
+ * @param {AdsCtx} ctx @returns {Promise<number>}
+ */
+async function popularity({ flags }) {
+	const cfg = await loadConfig(undefined, { optional: true });
+	await gate(cfg);
+	const org = requireOrg(cfg, flags);
+	const genre = requireGenre(flags.genre, cfg?.ads?.genre);
+	const country = String(flags.country ?? 'US').toUpperCase();
+	const contains = flags.contains ? String(flags.contains).trim().toLowerCase() : null;
+	const window = popularityWindow({ monthly: Boolean(flags.monthly) });
+	const board = movers(await pullPopularity(org, { genre, country, contains, window }));
+	if (flags.seeds) {
+		process.stdout.write(`${board.terms.map((t) => t.term).join(',')}\n`);
+		return board.terms.length ? 0 : 1;
+	}
+	if (flags.json) return emit({ genre, country, contains, window, ...board });
+	printPopularity({ genre, country, contains, board, top: Math.max(1, num(flags.top, 25)) });
+	return 0;
+}
+
+const SUB = { status, login, campaigns, keywords, report, plan, snapshot, sync, mine, popularity, v1 };
 
 /** @param {{args: string[], flags: Flags}} ctx @returns {Promise<number|void>} */
 export async function run({ args, flags }) {

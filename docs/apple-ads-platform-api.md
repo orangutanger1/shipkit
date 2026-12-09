@@ -267,18 +267,43 @@ Keyword and negative writes go through `bulk-create`/`bulk-update` with a
 `correlationId` per item. `allowPartialSuccess` is deliberately left off: a
 refused item fails the batch, and the error names each refusal.
 
-### 5. Search term popularity as a seed source
+### 5. Search term popularity as a seed source — **done**: `ship ads popularity`
 
-**Verified reachable.** `POST /v1/insights/apps/search-term-popularity/query` — filters `genre` +
-`countryOrRegion`, granularity `WEEKLY_SUN_SAT` or `MONTHLY`, returns
-`rankInGenre`, `searchPopularityInGenre`, `searchPopularity1to100`,
-`searchPopularity1to5`.
+Verified live 2026-12-08 (read-only):
 
-It is a genre leaderboard, **not** a per-term oracle: you cannot ask about one
-term, and shipkit's 3-4 word long-tail candidates will mostly miss. Two real uses:
-seeding `aso harvest` (which today needs human `aso.seedsByLocale`), and
-week-over-week trend deltas, which nothing in shipkit currently sees —
-`analytics terms` is retrospective and yours-only.
+```jsonc
+// POST https://api.ads.apple.com/v1/insights/apps/search-term-popularity/query
+{
+  "timeRange":  { "start": "2026-11-22", "end": "2026-12-05", "granularity": "WEEKLY_SUN_SAT" },
+  "filters":    [{ "field": "genre", "operator": "EQUALS", "value": "PRODUCTIVITY_UTILITIES" },
+                 { "field": "countryOrRegion", "operator": "EQUALS", "value": "US" },
+                 { "field": "searchTerm", "operator": "CONTAINS", "value": "car" }],
+  "pagination": { "offset": 0, "pageSize": 500 }
+}
+// → { "result": { "rows": [ { "week": "2026-11-29", "countryOrRegion": "US",
+//       "genre": "PRODUCTIVITY_UTILITIES", "searchTerm": "apple carplay", "rankInGenre": 106,
+//       "searchPopularityInGenre": 75, "searchPopularity1to100": 68, "searchPopularity1to5": 4 } ] } }
+```
+
+| Rule | Evidence |
+| --- | --- |
+| `timeRange` is required, and `granularity` goes **inside** it | top-level `granularity` → `REQUEST_UNRECOGNIZED_PROPERTY` |
+| `genre` is Apple Ads' own enum, not an App Store category id | `6002` → `Invalid genre value`, with the 15 allowed values listed |
+| the board is the **top 500** per genre × storefront | offset 500 answers no rows |
+| `searchTerm CONTAINS` filters within that 500 (substring: `car` matches `card`) | live |
+| `countryOrRegion IN [...]` answers **zero rows** — one storefront per call | live |
+| page size up to 500; MONTHLY rows carry `month: "YYYY-MM"`, weekly `week: <Sunday>` | live |
+
+So it is a genre leaderboard, **not** a per-term oracle: `oil change` and
+`maintenance` were both absent from PRODUCTIVITY_UTILITIES · US. What shipkit
+does with it:
+
+- `ship ads popularity` prints the board for the last two complete weeks (or
+  `--monthly` months), with each term's rank change and new entrants.
+  `--genre` defaults to `ads.genre`; App Store names fold in (`utilities` →
+  `PRODUCTIVITY_UTILITIES`).
+- `--contains <stem> --seeds` prints the matching terms as one comma list for
+  `ship aso harvest --seeds`, which finds the long tail from those heads.
 
 ### 6. Campaign health in `ship status ads`
 

@@ -8,6 +8,7 @@ ship ads snapshot                     # observed state: ids, statuses, bids, per
 ship ads sync --dry-run               # the exact mutation set; nothing runs
 ship ads report --level ad-group --from 2026-08-01
 ship ads mine --apply --confirm       # negatives + promotions, evidence printed first
+ship ads popularity --genre utilities # Apple's top-500 search terms in the genre, week over week
 ```
 
 Apple Ads credentials are **separate** from App Store Connect credentials.
