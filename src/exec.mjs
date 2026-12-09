@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { constants as osConstants } from 'node:os';
 import { c, ShipError, note } from './log.mjs';
 
 /** @typedef {import('./lib/util.mjs').Json} Json */
@@ -97,14 +98,18 @@ export function run(cmd, args = [], opts = {}) {
 				? reject(new ShipError(`${cmd} not found on PATH`, { hint: `install ${cmd}` }))
 				: reject(err),
 		);
-		child.on('close', (code) => {
+		// A child killed by a signal closes with code null. Read as 0, an export
+		// the OOM killer took down looked like one that succeeded; it is the
+		// shell's 128 + signal number instead, which is what an operator sees.
+		child.on('close', (rawCode, signal) => {
+			const code = rawCode ?? (signal ? 128 + (osConstants.signals[signal] ?? 0) : 0);
 			if (code !== 0 && !allowFail) {
 				reject(
 					new ShipError(`${cmd} ${args.slice(0, 3).join(' ')} exited ${code}`, {
 						hint: (stderr || stdout).trim().split('\n').slice(-6).join('\n'),
 					}),
 				);
-			} else resolve({ code: code ?? 0, stdout, stderr });
+			} else resolve({ code, stdout, stderr });
 		});
 	});
 }
