@@ -23,6 +23,7 @@ import {
 } from '../lib/ads-apply.mjs';
 import { scoredTerms, writeArtifact, writePaidTerms } from '../lib/ads-artifacts.mjs';
 import { v1Account, v1Me } from '../lib/ads-http.mjs';
+import { eligibilityGate } from '../lib/ads-eligibility.mjs';
 import { movers, popularityWindow, printPopularity, pullPopularity, requireGenre } from '../lib/ads-popularity.mjs';
 import { printMining, printReport, printSnapshot } from '../lib/ads-print.mjs';
 import {
@@ -85,6 +86,7 @@ ${c.bold('Flags')}
   ${c.cyan('--render')}            ${c.dim('plan')} re-render campaign-plan.md from campaign-plan.json ${c.dim('(no replan, no credentials)')}
   ${c.cyan('--prune')}             ${c.dim('sync')} allow pausing live objects the plan does not contain
   ${c.cyan('--force')}             ${c.dim('sync')} overwrite values changed outside ship ${c.dim('(the plan wins)')} · ${c.dim('plan')} replan over a plan bound to a live account
+  ${c.cyan('--skip-eligibility')}  ${c.dim('sync')} push even where Apple says the app cannot serve ${c.dim('(checked by default)')}
   ${c.cyan('--adopt')}             ${c.dim('sync')} record live values into the plan instead ${c.dim('(the account wins)')}
   ${c.cyan('--no-ltv-check')}      ${c.dim('plan, sync')} skip the RevenueCat monetisation check
   ${c.cyan('--genre <g>')}         ${c.dim('popularity')} Apple Ads genre ${c.dim('(default: ads.genre; utilities → PRODUCTIVITY_UTILITIES)')}
@@ -350,6 +352,7 @@ async function sync({ flags }) {
 		good('0 mutations');
 		return 0;
 	}
+	await eligibilityGate({ org, adamId, planned, skip: Boolean(flags['skip-eligibility']) });
 	if (isDryRun()) {
 		process.stdout.write('\n');
 		good(`dry-run: ${plan$.mutations.length} mutation(s) would be issued, exactly as listed above`);

@@ -5,7 +5,7 @@ ship ads status                       # also prints the exact login line when un
 ship ads plan --locale en-US --top 15 --budget 10 --bid 0.55
 ship ads plan --render                # rewrite campaign-plan.md from the plan on disk
 ship ads snapshot                     # observed state: ids, statuses, bids, per-object spend
-ship ads sync --dry-run               # the exact mutation set; nothing runs
+ship ads sync --dry-run               # the exact mutation set; nothing runs (refuses storefronts the app cannot serve)
 ship ads report --level ad-group --from 2026-08-01
 ship ads mine --apply --confirm       # negatives + promotions, evidence printed first
 ship ads popularity --genre utilities # Apple's top-500 search terms in the genre, week over week

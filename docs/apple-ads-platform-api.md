@@ -244,13 +244,27 @@ Report-shape constraints from the preview guide — now confirmed, see
 
 ### 1. Real popularity into `aso volume` — **done**, see above.
 
-### 2. Eligibility preflight before `ads sync`
+### 2. Eligibility preflight before `ads sync` — **done**: a gate inside sync
 
-**Verified reachable.** `POST /v1/eligibilities/apps/query` returns one record per
-(supplyPlacement × countryOrRegion × deviceClass) with `state: ELIGIBLE|INELIGIBLE`
-and a `reasons` array. Today `ads sync` will create a campaign targeting storefronts
-where the app cannot serve and you find out from a zero-impression report a week
-later. Belongs in `ship preflight` or as a gate inside `ads sync`.
+Verified live 2026-12-08 (read-only), `POST /v1/eligibilities/apps/query` with
+`filters: [{field: adamId, operator: EQUALS, value: <number>}]` (no filter →
+`INVALID_ADAM_ID`). Answer: a bare `result` array, one row per supply placement ×
+storefront × device class:
+
+```json
+{"adamId": 6797103341, "supplyPlacement": "APPSTORE_TODAY_TAB", "supplySource": "APPSTORE",
+ "minAge": 18, "state": "INELIGIBLE", "countryOrRegion": "DE", "deviceClass": "IPAD"}
+```
+
+- **There is no `reasons` array**, despite the preview guide. Only `state`.
+- A storefront the app is not offered in has **no rows**. Glovebox got 728 rows
+  over 91 storefronts; 105 were INELIGIBLE, every one of them iPad × Today tab.
+
+`ads sync` now asks before its first write. A planned (not paused) campaign
+whose storefront × placement has no ELIGIBLE row on either device class
+refuses the sync with a table of the bad pairs. `--dry-run` refuses the same
+way, so it still predicts the real run. `--skip-eligibility` overrides the
+check. If the check itself fails, sync only warns.
 
 ### 3. Impression share in `ads report`
 
