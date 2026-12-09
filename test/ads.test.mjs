@@ -248,6 +248,14 @@ test('buildPlan: four campaigns when there are competitors, three without', () =
 	]);
 });
 
+test('buildPlan: every campaign targets the market it is named for', () => {
+	// A refactor once dropped the market here, and every new plan asked Apple for `include: [null]`.
+	for (const cp of plan({ market: 'DE' }).campaigns) {
+		assert.deepEqual(cp.countriesOrRegions, ['DE'], cp.name);
+		assert.match(cp.name, / · DE$/);
+	}
+});
+
 test('buildPlan: the split always sums back to the requested budget', () => {
 	for (const budget of [1, 7, 10, 33.33, 250]) {
 		for (const competitors of [[], [{ name: 'AUTOsist' }, { name: 'Simply Auto' }]]) {
