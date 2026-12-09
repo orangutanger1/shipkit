@@ -54,6 +54,7 @@ function printMonetisationLine(money$) {
 function printReportNotes(level, metrics) {
 	const dead = metrics.filter((r) => r.spend > 0 && r.installs === 0);
 	if (dead.length) warn(`${dead.length} ${level}(s) spent with zero installs: ${dead.map((r) => r.name).join(', ')}`);
+	if (dead.length) note('`ship ads share` says whether those terms lose the auction or never enter it');
 	if (level === 'campaign')
 		note('`ship ads report --level ad-group` is where a bid regression shows up; campaign totals hide it');
 	note('`ship ads mine` turns the search-term half of this report into keywords instead of a to-do list');

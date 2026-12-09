@@ -24,7 +24,7 @@ import {
 import { scoredTerms, writeArtifact, writePaidTerms } from '../lib/ads-artifacts.mjs';
 import { v1Account, v1Me } from '../lib/ads-http.mjs';
 import { eligibilityGate } from '../lib/ads-eligibility.mjs';
-import { movers, popularityWindow, printPopularity, pullPopularity, requireGenre } from '../lib/ads-popularity.mjs';
+import { popularity, share } from '../lib/ads-insights.mjs';
 import { printMining, printReport, printSnapshot } from '../lib/ads-print.mjs';
 import {
 	buildPlan, convertingTerms, decide, parseSplit, planBindings, printPlan, renderOnly, renderPlan, searchTermRows,
@@ -63,6 +63,7 @@ ${c.dim('usage:')} ship ads [subcommand] [flags]
   ${c.cyan('snapshot')}   read the live account — ids, statuses, bids, negatives, performance
   ${c.cyan('sync')}       reconcile campaign-plan.json with the live account, by object id
   ${c.cyan('mine')}       search-term report → negative keywords + Exact promotions + ASO feedback
+  ${c.cyan('share')}      impression share per search term — losing the auction, or never in it
   ${c.cyan('popularity')} top-500 search terms in your genre, week over week ${c.dim('(--contains car --seeds → ship aso harvest --seeds)')}
   ${c.cyan('v1')}         probe the Platform API v1 account: one read, then every campaign
 ${c.bold('Flags')}
@@ -89,8 +90,9 @@ ${c.bold('Flags')}
   ${c.cyan('--skip-eligibility')}  ${c.dim('sync')} push even where Apple says the app cannot serve ${c.dim('(checked by default)')}
   ${c.cyan('--adopt')}             ${c.dim('sync')} record live values into the plan instead ${c.dim('(the account wins)')}
   ${c.cyan('--no-ltv-check')}      ${c.dim('plan, sync')} skip the RevenueCat monetisation check
+  ${c.cyan('--weeks <n>')}         ${c.dim('share')} complete weeks to read, ending at --to ${c.dim('(default and Apple\'s maximum: 4)')}
   ${c.cyan('--genre <g>')}         ${c.dim('popularity')} Apple Ads genre ${c.dim('(default: ads.genre; utilities → PRODUCTIVITY_UTILITIES)')}
-  ${c.cyan('--country <cc>')}      ${c.dim('popularity')} storefront ${c.dim('(default: US)')}
+  ${c.cyan('--country <cc>')}      ${c.dim('popularity')} storefront ${c.dim('(default: US)')} · ${c.dim('share')} one storefront ${c.dim('(default: all)')}
   ${c.cyan('--contains <text>')}   ${c.dim('popularity')} only terms containing it
   ${c.cyan('--monthly')}           ${c.dim('popularity')} last two months instead of the last two weeks
   ${c.cyan('--seeds')}             ${c.dim('popularity')} print the terms as one comma list, for ${c.cyan('ship aso harvest --seeds')}
@@ -561,31 +563,7 @@ async function v1({ flags, account = v1Account }) {
 	return 0;
 }
 
-/**
- * `ship ads popularity` — Apple's search-term popularity leaderboard for one
- * genre and storefront: the top 500 terms, and how each moved since the period
- * before. Read-only; it spends nothing.
- * @param {AdsCtx} ctx @returns {Promise<number>}
- */
-async function popularity({ flags }) {
-	const cfg = await loadConfig(undefined, { optional: true });
-	await gate(cfg);
-	const org = requireOrg(cfg, flags);
-	const genre = requireGenre(flags.genre, cfg?.ads?.genre);
-	const country = String(flags.country ?? 'US').toUpperCase();
-	const contains = flags.contains ? String(flags.contains).trim().toLowerCase() : null;
-	const window = popularityWindow({ monthly: Boolean(flags.monthly) });
-	const board = movers(await pullPopularity(org, { genre, country, contains, window }));
-	if (flags.seeds) {
-		process.stdout.write(`${board.terms.map((t) => t.term).join(',')}\n`);
-		return board.terms.length ? 0 : 1;
-	}
-	if (flags.json) return emit({ genre, country, contains, window, ...board });
-	printPopularity({ genre, country, contains, board, top: Math.max(1, num(flags.top, 25)) });
-	return 0;
-}
-
-const SUB = { status, login, campaigns, keywords, report, plan, snapshot, sync, mine, popularity, v1 };
+const SUB = { status, login, campaigns, keywords, report, plan, snapshot, sync, mine, share, popularity, v1 };
 
 /** @param {{args: string[], flags: Flags}} ctx @returns {Promise<number|void>} */
 export async function run({ args, flags }) {

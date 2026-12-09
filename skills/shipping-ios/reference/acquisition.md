@@ -8,6 +8,7 @@ ship ads snapshot                     # observed state: ids, statuses, bids, per
 ship ads sync --dry-run               # the exact mutation set; nothing runs (refuses storefronts the app cannot serve)
 ship ads report --level ad-group --from 2026-08-01
 ship ads mine --apply --confirm       # negatives + promotions, evidence printed first
+ship ads share                        # impression share per term: losing the auction, or never in it
 ship ads popularity --genre utilities # Apple's top-500 search terms in the genre, week over week
 ```
 
