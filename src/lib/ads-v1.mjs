@@ -20,13 +20,41 @@ export const V1_BASE = 'https://api.ads.apple.com/v1/';
 /** Resource paths, so a hyphen typo is one edit rather than a 503 hunt. */
 export const PATHS = {
 	me: 'me',
+	acls: 'acls',
 	campaigns: 'campaigns/query',
 	adGroups: 'adgroups/query',
 	keywords: 'keywords/query',
-	negativeKeywords: 'negativekeywords/query',
+	// Hyphenated, unlike `adgroups`: `negativekeywords/query` 503s. Verified live
+	// 2026-12-08 — the earlier spelling here was never exercised and was wrong.
+	negativeKeywords: 'negative-keywords/query',
 	creatives: 'creatives/query',
+	ads: 'ads/query',
 	productPages: 'product-pages/query',
 	keywordSuggestions: 'suggestions/keywords/query',
+};
+
+/** Write paths. Singletons are `POST <path>` / `PUT <path>/{id}`; keywords go in bulk. */
+export const WRITES = {
+	campaigns: 'campaigns',
+	adGroups: 'adgroups',
+	creatives: 'creatives',
+	ads: 'ads',
+	keywordsCreate: 'keywords/bulk-create',
+	keywordsUpdate: 'keywords/bulk-update',
+	negativesCreate: 'negative-keywords/bulk-create',
+};
+
+/**
+ * Performance reports, by the level names `ship ads report --level` takes.
+ * Published by Apple after the September probe that found none; verified live
+ * against org 23259140 on 2026-12-08. Every level but `campaign` refuses a
+ * request without a `campaignId EQUALS` filter.
+ */
+export const REPORTS = {
+	campaign: 'reports/apps/campaigns/query',
+	'ad-group': 'reports/apps/adgroups/query',
+	keyword: 'reports/apps/keywords/query',
+	'search-term': 'reports/apps/searchterms/query',
 };
 
 /**
@@ -52,12 +80,13 @@ export const filter = (field, value, operator = 'EQUALS') => ({ field, operator,
 
 /**
  * A `/query` request body. Parent ids are filters now, not path segments.
- * @type {(opts?: {filters?: Filter[], sorting?: {field: string, sortOrder?: string}[], pageSize?: number, offset?: number}) => JsonObject}
+ * A sort clause is `{field, order}` — v5's `sortOrder` is not the v1 spelling.
+ * @type {(opts?: {filters?: Filter[], sorting?: {field: string, order?: string}[], pageSize?: number, offset?: number}) => JsonObject}
  */
 export function queryBody({ filters = [], sorting, pageSize, offset } = {}) {
 	return {
 		...(filters.length ? { filters } : {}),
-		...(sorting?.length ? { sorting: sorting.map((s) => ({ field: s.field, sortOrder: s.sortOrder ?? 'ASC' })) } : {}),
+		...(sorting?.length ? { sorting: sorting.map((s) => ({ field: s.field, order: s.order ?? 'ASC' })) } : {}),
 		...(pageSize === undefined && offset === undefined ? {} : { pagination: { pageSize: pageSize ?? 100, offset: offset ?? 0 } }),
 	};
 }
@@ -148,11 +177,25 @@ export function v1Time(v) {
 }
 
 /**
+ * A timestamp as v1 writes it: UTC, millisecond precision, no zone suffix —
+ * the same shape every v1 read returns. Unparseable input passes through so
+ * Apple, not this function, names what is wrong with it.
+ * @type {(v: Json|undefined) => string|undefined}
+ */
+export function timeOutV1(v) {
+	if (v === undefined || v === null || v === '') return undefined;
+	const d = new Date(String(v));
+	return Number.isNaN(d.getTime()) ? String(v) : d.toISOString().slice(0, 23);
+}
+
+/**
  * A planned campaign as v1 wants it. Geo and placement live inside `targeting`
- * now; `promotedObjectId` replaces `adamId` and cannot be changed after create.
+ * now; `promotedObjectId` replaces `adamId` and cannot be changed after create;
+ * `bidStrategy` is required on create — `MANUAL_CPT` pairs with goal `TAP`.
  * @type {(cp: any, adamId: string|number, currency: string) => JsonObject}
  */
 export function campaignBodyV1(cp, adamId, currency) {
+	const startTime = timeOutV1(cp.startTime), endTime = timeOutV1(cp.endTime);
 	return {
 		name: cp.name,
 		promotedObjectId: String(adamId),
@@ -162,34 +205,50 @@ export function campaignBodyV1(cp, adamId, currency) {
 			countryOrRegion: { include: cp.countriesOrRegions ?? [] },
 			supplyPlacement: { include: cp.supplySources ?? ['APPSTORE_SEARCH_RESULTS'] },
 		},
+		bidStrategy: { bidStrategyType: 'MANUAL_CPT', bidStrategyGoal: 'TAP' },
 		billingEvent: cp.billingEvent ?? 'TAPS',
-		...(cp.startTime ? { startTime: cp.startTime } : {}),
-		...(cp.endTime ? { endTime: cp.endTime } : {}),
+		...(startTime ? { startTime } : {}),
+		...(endTime ? { endTime } : {}),
 		status: cp.status ?? 'ENABLED',
 	};
 }
 
-/** The subset of a campaign body an update may carry: the rest is immutable.
+/**
+ * The subset of a campaign body an update carries. The promoted object, billing
+ * event and start are immutable; placement is left alone because a narrowed
+ * placement cannot be widened again; the bid strategy is not ours to change.
  * @type {(cp: any, adamId: string|number, currency: string) => JsonObject}
  */
 export function campaignUpdateV1(cp, adamId, currency) {
-	const { promotedObjectId: _p, promotedObjectType: _t, billingEvent: _b, startTime: _s, ...rest } = campaignBodyV1(cp, adamId, currency);
-	return rest;
+	const { promotedObjectId: _p, promotedObjectType: _t, billingEvent: _b, startTime: _s, bidStrategy: _x, targeting, ...rest } = campaignBodyV1(cp, adamId, currency);
+	return { ...rest, targeting: { countryOrRegion: asObj(targeting).countryOrRegion ?? { include: [] } } };
 }
 
 /**
- * `pricingModel: CPC` is gone; the bid strategy carries what it used to say.
- * @type {(spec: any, currency: string) => JsonObject}
+ * `pricingModel` is back and required — `CPT` for tap billing — and the bid
+ * moved into `bidStrategy`. `campaignId` is the parent, set once at create.
+ * @type {(spec: any, currency: string, campaignId?: Json) => JsonObject}
  */
-export function adGroupBodyV1(spec, currency) {
+export function adGroupBodyV1(spec, currency, campaignId) {
+	const startTime = timeOutV1(spec.startTime ?? new Date().toISOString()), endTime = timeOutV1(spec.endTime);
 	return {
 		name: spec.name,
+		...(campaignId === undefined ? {} : { campaignId: Number(campaignId) }),
+		pricingModel: 'CPT',
 		bidStrategy: { bid: amountV1(spec.defaultBidAmount, currency), bidStrategyGoal: 'TAP', bidStrategyType: 'MANUAL_CPT' },
 		automatedKeywordsOptIn: Boolean(spec.automatedKeywordsOptIn),
-		...(spec.startTime ? { startTime: spec.startTime } : {}),
-		...(spec.endTime ? { endTime: spec.endTime } : {}),
+		...(startTime ? { startTime } : {}),
+		...(endTime ? { endTime } : {}),
 		status: spec.status ?? 'ENABLED',
 	};
+}
+
+/** An ad group update: the create body less what is fixed at create.
+ * @type {(spec: any, currency: string) => JsonObject}
+ */
+export function adGroupUpdateV1(spec, currency) {
+	const { pricingModel: _p, startTime: _s, ...rest } = adGroupBodyV1(spec, currency);
+	return rest;
 }
 
 /**
@@ -206,6 +265,36 @@ export function keywordBodyV1(k, adGroupId, currency) {
 	};
 }
 
+/** A campaign-level negative: `campaignId` set, `adGroupId` omitted.
+ * @type {(k: {text: Json, matchType: Json}, campaignId: Json) => JsonObject}
+ */
+export const negativeBodyV1 = (k, campaignId) => ({ campaignId: Number(campaignId), text: k.text, matchType: k.matchType, status: 'ENABLED' });
+
+/**
+ * A bulk request: each item wraps its object in `data` beside a `correlationId`
+ * that the per-item results echo. All-or-nothing — `allowPartialSuccess` is left
+ * off so a half-applied plan never has to be reasoned about.
+ * @type {(items: JsonObject[]) => JsonObject}
+ */
+export const bulkBody = (items) => ({ items: items.map((data, correlationId) => ({ correlationId, data })) });
+
+/**
+ * The per-item results of a bulk answer, split. A rejected batch can still come
+ * back 200 with `success: false` items, so a caller must look, not assume.
+ * @type {(payload: Json|undefined) => {ok: JsonObject[], failed: string[]}}
+ */
+export function bulkResults(payload) {
+	/** @type {JsonObject[]} */
+	const ok = [];
+	/** @type {string[]} */
+	const failed = [];
+	for (const item of rowsOfV1(payload).map(asObj)) {
+		if (item.success === false) failed.push(`#${String(item.correlationId ?? '?')} ${errorTextV1({ error: asObj(item.error ?? { errors: item.errors ?? [] }) })}`);
+		else ok.push(asObj(item.result ?? item));
+	}
+	return { ok, failed };
+}
+
 /**
  * A creative is its own entity in v1: the ad references `creativeId` instead of
  * carrying `creativeType` and `productPageId` itself.
@@ -215,11 +304,74 @@ export function creativeBodyV1(name, adamId, productPageId) {
 	return {
 		name,
 		creativeType: productPageId ? 'CUSTOM_PRODUCT_PAGE' : 'DEFAULT_PRODUCT_PAGE',
+		creativeSpec: {},
 		destination: {
 			destinationType: 'APP_STORE_PRODUCT_PAGE',
 			parameters: { adamId: String(adamId), ...(productPageId ? { productPageId: String(productPageId) } : {}) },
 		},
 	};
+}
+
+/** @type {(d: Date) => string} */
+const ymd = (d) => d.toISOString().slice(0, 10);
+
+/**
+ * A report request. No `granularity`, so every row answers with `totalMetrics`
+ * for the whole window — the only figure a caller here reads. `ORTZ` because
+ * the search-term report accepts nothing else, and one zone across levels keeps
+ * their totals comparable. A missing window means the last 30 days.
+ * @type {(opts?: {from?: string, to?: string, filters?: Filter[], offset?: number, pageSize?: number, now?: Date}) => JsonObject}
+ */
+export function reportBodyV1({ from, to, filters = [], offset = 0, pageSize = 1000, now = new Date() } = {}) {
+	const end = to || ymd(now);
+	const start = from || ymd(new Date(Date.parse(`${end}T00:00:00Z`) - 29 * 86_400_000));
+	return {
+		timeRange: { start, end, timeZone: 'ORTZ' },
+		...(filters.length ? { filters } : {}),
+		sorting: [{ field: 'localSpend', order: 'DESC' }],
+		pagination: { offset, pageSize },
+	};
+}
+
+/** A report answer's rows: `result.rows`, not the bare `result` array of a `/query`.
+ * @type {(payload: Json|undefined) => JsonObject[]}
+ */
+export function reportRowsV1(payload) {
+	const rows = asObj(asObj(payload).result).rows;
+	return Array.isArray(rows) ? rows.map(asObj) : [];
+}
+
+/**
+ * v1 rows seen through the field names the rest of shipkit already reads —
+ * `dailyBudgetAmount`, `countriesOrRegions`, `defaultBidAmount`, `bidAmount` —
+ * with the v1 originals kept alongside. A keyword's `ENABLED` reads as `ACTIVE`,
+ * the status every synced plan has already stamped, so a cutover is not a diff.
+ * @type {(row: Json|undefined) => JsonObject}
+ */
+export function campaignRowV1(row) {
+	const r = asObj(row), targeting = asObj(r.targeting);
+	// Apple's own amount string, untouched: `5.00` stays `5.00` in a table.
+	const budget = isObj(r.dailyBudget) ? asObj(isObj(r.dailyBudget.value) ? r.dailyBudget.value : r.dailyBudget) : null;
+	return {
+		...r,
+		...(budget ? { dailyBudgetAmount: budget } : {}),
+		countriesOrRegions: asObj(targeting.countryOrRegion).include ?? [],
+		supplySources: asObj(targeting.supplyPlacement).include ?? [],
+		adamId: r.promotedObjectId ?? null,
+		modificationTime: v1Time(r.modificationTime),
+	};
+}
+
+/** @type {(row: Json|undefined) => JsonObject} */
+export function adGroupRowV1(row) {
+	const r = asObj(row);
+	return { ...r, defaultBidAmount: asObj(r.bidStrategy).bid ?? null, modificationTime: v1Time(r.modificationTime) };
+}
+
+/** Keywords and negatives alike. @type {(row: Json|undefined) => JsonObject} */
+export function keywordRowV1(row) {
+	const r = asObj(row);
+	return { ...r, bidAmount: r.bid ?? null, status: r.status === 'ENABLED' ? 'ACTIVE' : (r.status ?? null), modificationTime: v1Time(r.modificationTime) };
 }
 
 /** @type {(row: Json|undefined) => any} */

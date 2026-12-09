@@ -202,6 +202,30 @@ test('searchTermRows reads the shape asc emits for a search-term report', () => 
 	assert.equal(rows[0].campaignId, 7);
 });
 
+test('searchTermRows reads a v1 search-term report, nested keyword and ad group included', () => {
+	// The shape `POST /v1/reports/apps/searchterms/query` answered on 2026-12-08.
+	const row = (metadata, totalMetrics) => ({ metadata, totalMetrics });
+	const rows = searchTermRows({ result: { rows: [
+		row(
+			{ campaignId: 2144514548, searchTermText: 'Car Service Log', searchTermSource: 'AUTO', adGroupId: 2150517787, adGroup: { name: 'BRAND · wrenchy', deleted: false },
+				keyword: { id: 2304141389, text: 'wrenchy car service log', matchType: 'EXACT', status: 'ENABLED' } },
+			{ localSpend: { amount: '1.20', currency: 'USD' }, impressions: 40, taps: 4, tapInstalls: 1, totalInstalls: 3 },
+		),
+		// A TARGETED row: the keyword matched itself, and Apple reports no text.
+		row({ campaignId: 2144514548, searchTermText: null, searchTermSource: 'TARGETED', keyword: { text: 'wrenchy', matchType: 'BROAD' } }, { impressions: 3 }),
+		row({ searchTermText: 'flat keyword', keyword: 'legacy', matchType: 'EXACT' }, {}),
+	] } });
+	assert.equal(rows.length, 2, 'a row with no search term is nothing to mine');
+	const [r] = rows;
+	assert.equal(r.term, 'car service log');
+	assert.equal(r.keyword, 'wrenchy car service log');
+	assert.equal(r.matchType, 'EXACT');
+	assert.equal(r.adGroupName, 'BRAND · wrenchy');
+	assert.equal(r.installs, 1, 'tap installs: view-through installs were not earned by the search term');
+	assert.equal(r.spend, 1.2);
+	assert.equal(rows[1].keyword, 'legacy', 'a flat keyword name still reads');
+});
+
 test('convertingTerms keeps only what installed, and prices it', () => {
 	const terms = convertingTerms([
 		row({ term: 'winner', spend: 3, installs: 2 }),

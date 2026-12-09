@@ -9,16 +9,26 @@
 //
 // `fetch` and the token getter are both injected, which is what keeps the tests
 // offline and this module at full coverage.
-import { ShipError } from '../log.mjs';
-import { ASC, run as exec } from '../exec.mjs';
+import { ShipError, note } from '../log.mjs';
+import { ASC, isDryRun, run as exec } from '../exec.mjs';
 import {
-	PATHS, V1_BASE, errorTextV1, filter, normaliseAdGroupV1, normaliseCampaignV1,
-	normaliseKeywordV1, paginationOfV1, queryAll, rowsOfV1, suggestionRows, suggestionsBody,
+	PATHS, V1_BASE, bulkBody, bulkResults, errorTextV1, filter, normaliseAdGroupV1, normaliseCampaignV1,
+	normaliseKeywordV1, paginationOfV1, queryAll, reportBodyV1, reportRowsV1, rowsOfV1, suggestionRows, suggestionsBody,
 } from './ads-v1.mjs';
 
 /** @typedef {import('./util.mjs').Json} Json */
 /** @typedef {import('./util.mjs').JsonObject} JsonObject */
-/** @typedef {{fetch?: typeof globalThis.fetch, token?: () => Promise<string>, adAccountId: string|number}} V1Ctx */
+/** @typedef {{fetch?: typeof globalThis.fetch, token?: () => Promise<string>, adAccountId: string|number|null}} V1Ctx */
+
+/**
+ * Apple's client-credentials tokens live an hour. A `sync` makes dozens of
+ * calls, and minting one per call would spawn asc dozens of times, so a token
+ * is reused for well under its lifetime. Only a success is kept: a failure is
+ * asked again next time.
+ */
+const TOKEN_TTL_MS = 20 * 60_000;
+/** @type {{token: string, at: number}|null} */
+let cached = null;
 
 /**
  * A bearer token from asc's stored Apple Ads profile.
@@ -27,6 +37,19 @@ import {
  * @type {() => Promise<string>}
  */
 async function ascToken() {
+	if (cached && Date.now() - cached.at < TOKEN_TTL_MS) return cached.token;
+	const token = await mintToken();
+	cached = { token, at: Date.now() };
+	return token;
+}
+
+/** Forget the reused token — for tests, and after a 401. @type {() => void} */
+export function forgetToken() {
+	cached = null;
+}
+
+/** @type {() => Promise<string>} */
+async function mintToken() {
 	const res = await exec(ASC, ['ads', 'auth', 'token', '--confirm', '--output', 'json'], { allowFail: true });
 	if (res.code !== 0)
 		throw new ShipError('could not get an Apple Ads access token', {
@@ -84,17 +107,18 @@ export function v1Error(path, status, payload, text) {
 
 /**
  * One v1 call. Returns the parsed payload; throws with Apple's own field-level
- * complaint when it refuses the body.
- * @type {(path: string, opts: V1Ctx & {method?: string, body?: JsonObject|null}) => Promise<Json>}
+ * complaint when it refuses the body. `unscoped` is for the two calls that sit
+ * above any ad account — `/me` and `/acls` — and so need no `X-AP-Context`.
+ * @type {(path: string, opts: V1Ctx & {method?: string, body?: JsonObject|null, unscoped?: boolean}) => Promise<Json>}
  */
-export async function v1Request(path, { method = 'GET', body = null, adAccountId, fetch: doFetch = globalThis.fetch, token = ascToken }) {
-	if (!adAccountId)
+export async function v1Request(path, { method = 'GET', body = null, adAccountId, unscoped = false, fetch: doFetch = globalThis.fetch, token = ascToken }) {
+	if (!adAccountId && !unscoped)
 		throw new ShipError('no Apple Ads ad account id', { hint: 'pass --org <id>, set ads.orgId in ship.config.json, or export ASC_ADS_ORG_ID — the ad account id is the old org id' });
 	const res = await doFetch(new URL(path, V1_BASE).toString(), {
 		method,
 		headers: {
 			Authorization: `Bearer ${await token()}`,
-			'X-AP-Context': `adAccountId=${adAccountId}`,
+			...(adAccountId ? { 'X-AP-Context': `adAccountId=${adAccountId}` } : {}),
 			...(body ? { 'Content-Type': 'application/json' } : {}),
 		},
 		...(body ? { body: JSON.stringify(body) } : {}),
@@ -106,8 +130,55 @@ export async function v1Request(path, { method = 'GET', body = null, adAccountId
 	} catch {
 		payload = null;
 	}
+	if (res.status === 401) forgetToken();
 	if (!res.ok) throw v1Error(path, res.status, payload, text);
 	return payload;
+}
+
+/**
+ * A v1 call that changes the account. Under `--dry-run` it says what it would
+ * have sent and returns null — the same contract `ascMutate` keeps — so every
+ * caller already handles "no answer".
+ * @type {(path: string, opts: V1Ctx & {method?: string, body: JsonObject}) => Promise<Json|null>}
+ */
+export async function v1Write(path, opts) {
+	const method = opts.method ?? 'POST';
+	if (isDryRun()) {
+		note(`[dry-run] ${method} /v1/${path} ${JSON.stringify(opts.body)}`);
+		return null;
+	}
+	return v1Request(path, { ...opts, method });
+}
+
+/**
+ * A bulk write, all-or-nothing. Returns the created or updated objects in
+ * request order; throws naming each refused item, because a 200 can still
+ * carry `success: false`.
+ * @type {(path: string, items: JsonObject[], ctx: V1Ctx) => Promise<JsonObject[]>}
+ */
+export async function v1Bulk(path, items, ctx) {
+	if (!items.length) return [];
+	const payload = await v1Write(path, { ...ctx, body: bulkBody(items) });
+	if (payload === null) return [];
+	const { ok, failed } = bulkResults(payload);
+	if (failed.length) throw new ShipError(`Apple Ads v1: /${path} refused ${failed.length} of ${items.length}`, { hint: failed.join('\n') });
+	return ok;
+}
+
+/**
+ * Every row of one report, paged by offset. 1000 a page — Apple allows 5000,
+ * but nothing here reads more than a few hundred rows.
+ * @type {(path: string, ctx: V1Ctx, opts?: {from?: string, to?: string, filters?: import('./ads-v1.mjs').Filter[], pageSize?: number, max?: number}) => Promise<JsonObject[]>}
+ */
+export async function v1Report(path, ctx, { from, to, filters = [], pageSize = 1000, max = 20000 } = {}) {
+	/** @type {JsonObject[]} */
+	const out = [];
+	for (let offset = 0; out.length < max; offset += pageSize) {
+		const rows = reportRowsV1(await v1Request(path, { ...ctx, method: 'POST', body: reportBodyV1({ from, to, filters, offset, pageSize }) }));
+		out.push(...rows);
+		if (rows.length < pageSize) break;
+	}
+	return out;
 }
 
 /**
@@ -119,6 +190,28 @@ export function v1Query(path, ctx, opts = {}) {
 		const payload = await v1Request(path, { ...ctx, method: 'POST', body: page });
 		return { rows: rowsOfV1(payload), pageSize: paginationOfV1(payload).pageSize || Number(/** @type {any} */ (page.pagination)?.pageSize ?? 0) };
 	}, opts);
+}
+
+/**
+ * Who the token belongs to, and every ad account it can reach — `ship ads
+ * status`. Neither call needs an ad account, so both work before one is chosen.
+ * The rows keep v5's field names (`orgId` is the ad account, `parentOrgId` the
+ * org above it) so the status table reads as it always has.
+ * @type {(ctx?: Partial<V1Ctx>) => Promise<{me: JsonObject|null, orgs: JsonObject[]}>}
+ */
+export async function v1Whoami(ctx = {}) {
+	const opts = { ...ctx, adAccountId: null, unscoped: true };
+	const [me, acls] = await Promise.all([
+		v1Request(PATHS.me, opts).catch(() => null),
+		v1Request(PATHS.acls, opts).catch(() => null),
+	]);
+	const meRow = /** @type {JsonObject|undefined} */ (rowsOfV1(me)[0]);
+	const list = /** @type {any} */ (rowsOfV1(acls)[0])?.acls;
+	/** @type {JsonObject[]} */
+	const orgs = (Array.isArray(list) ? list : []).map((/** @type {any} */ a) => ({
+		orgId: a?.adAccount?.id ?? null, orgName: a?.adAccount?.name ?? null, parentOrgId: a?.adAccount?.orgId ?? null, roleNames: Array.isArray(a?.roles) ? a.roles : [],
+	}));
+	return { me: meRow ? { userId: meRow.userId ?? null, parentOrgId: meRow.orgId ?? null } : null, orgs };
 }
 
 /**

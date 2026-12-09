@@ -13,7 +13,7 @@
 //     derivable from a slug, so `apply` re-resolves the chain by name each run
 //     rather than caching ids that a deletion in the web UI would invalidate.
 //  3. Apple Ads does not reference the ASC page id. It exposes its own
-//     `/v5/apps/{adamId}/product-pages` list, so `ship ads sync` matches the
+//     `POST /v1/product-pages/query` list, so `ship ads sync` matches the
 //     page by *name*. Keep the name stable; it is the join key across two APIs.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';

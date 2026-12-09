@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadConfig } from '../config.mjs';
-import { asc, isDryRun } from '../exec.mjs';
+import { isDryRun } from '../exec.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
 import { marketFor } from '../lib/appstore.mjs';
 import { readPages } from '../lib/cpp.mjs';
@@ -16,7 +16,7 @@ import { resolveSubcommand } from '../lib/util.mjs';
 import { gate, login as adsLogin, orgOf, requireOrg, status as adsStatus } from '../lib/ads-auth.mjs';
 import {
 	LEVELS, ensureAdGroup, ensureKeywords, ensureNegatives, listAdGroups, listCampaigns,
-	listKeywords, pullReport, readAccount, withPayload,
+	listKeywords, pullReport, readAccount, reportRows,
 } from '../lib/ads-client.mjs';
 import {
 	applyPlan, monetisationSignal, printReconciliation, printSyncSummary, realisedCpt, reportMonetisation,
@@ -123,7 +123,7 @@ async function keywords({ flags }) {
 	const adGroup = flags['ad-group'] ?? flags.adGroup;
 	if (!campaign || !adGroup)
 		throw new ShipError('ads keywords: --campaign and --ad-group are required', {
-			hint: 'Apple scopes targeting keywords to an ad group: `ship ads campaigns` then `asc ads ad-groups --campaign <id> --org <org>`',
+			hint: 'Apple scopes targeting keywords to an ad group: `ship ads campaigns` for the campaign id, then `ship ads v1` lists every ad group',
 		});
 	const list = await listKeywords(org, String(campaign), String(adGroup));
 	if (flags.json) return emit(list);
@@ -461,25 +461,8 @@ async function collectTermRows({ cfg, flags, from, to }) {
 	}
 	await gate(cfg);
 	const resolvedOrg = requireOrg(cfg, flags);
-	const ids = flags.campaign
-		? [String(flags.campaign)]
-		: (await listCampaigns(resolvedOrg)).map((r) => String(r.id)).filter((id) => id && id !== 'undefined');
-	if (!ids.length)
-		throw new ShipError(`org ${resolvedOrg} has no campaigns to mine`, {
-			hint: 'run `ship ads plan`, then `ship ads sync`, then let it spend for a month',
-		});
-	const payload = {
-		startTime: from, endTime: to,
-		selector: { orderBy: [{ field: 'localSpend', sortOrder: 'DESCENDING' }], pagination: { offset: 0, limit: 1000 } },
-		timeZone: 'UTC', returnRecordsWithNoMetrics: false, returnRowTotals: true, returnGrandTotals: false,
-	};
-	const rows = [];
-	for (const id of ids) {
-		const res = await withPayload('search-terms.json', payload, (file) =>
-			asc(['ads', 'reports', 'search-terms', '--campaign', id, '--org', resolvedOrg, '--file', file], { fallback: null }));
-		rows.push(...searchTermRows(res));
-	}
-	return { rows, org: resolvedOrg, source: `asc ads reports search-terms (${from} → ${to})` };
+	const raw = await reportRows(resolvedOrg, 'search-term', { from, to, campaign: flags.campaign ?? null });
+	return { rows: searchTermRows({ rows: raw }), org: resolvedOrg, source: `Apple Ads search-term report (${from} → ${to})` };
 }
 
 /** @param {Config} cfg @param {Flags} flags @returns {{[k: string]: Json|undefined, retentionMonths?: number}} */
@@ -533,10 +516,10 @@ async function mine({ flags }) {
 /**
  * `ship ads v1` — does Platform API v1 answer for this account, and with what?
  *
- * Every other subcommand still runs on Campaign Management API v5 through asc,
- * which sunsets 2027-01-26. This one talks to v1 directly so the migration can
- * be verified against a real account before anything is cut over to it. It only
- * ever reads.
+ * Every `ship ads` subcommand now talks to v1 (Campaign Management API v5
+ * sunsets 2027-01-26). This one is the bare connectivity check: one read-only
+ * round trip, then the whole account as v1 sees it, without shipkit's
+ * snapshot/reconcile layers in between. It only ever reads.
  * @param {AdsCtx & {account?: typeof v1Account}} ctx @returns {Promise<number>}
  */
 async function v1({ flags, account = v1Account }) {
@@ -565,8 +548,6 @@ async function v1({ flags, account = v1Account }) {
 		{ header: 'limited by', get: (r) => r.limitingReasons.join(',') },
 	]);
 	step(`${campaignRows.length} campaigns · ${groups.length} ad groups · ${keywordRows.length} keywords`);
-	note('every other `ship ads` subcommand still runs on v5, which sunsets 2027-01-26');
-	note('reports are not migrated: the v1 performance-report endpoint is not published yet');
 	return 0;
 }
 

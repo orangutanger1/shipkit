@@ -16,24 +16,14 @@ const authed = (orgId) => {
 	return auth;
 };
 const args = process.argv.slice(2);
-const isReport = args.includes('reports');
 
+// The reports themselves come over Apple Ads v1, stubbed on globalThis.fetch
+// by the tests; asc only ever answers for the credentials and the token.
 const bodies = {
 	'no-auth': { credentials: [] },
 	'no-org': { credentials: [{ name: 'x' }], active: {} },
-	full: isReport
-		? {
-				reportingDataResponse: {
-					row: [
-						{ total: { localSpend: { amount: 12.5 }, totalInstalls: 3, taps: 10, impressions: 100 } },
-						{ granularity: [{ localSpend: 2.5, totalInstalls: 1, taps: 4, impressions: 40 }] },
-					],
-				},
-			}
-		: authed('555'),
-	'zero-installs': isReport
-		? { reportingDataResponse: { row: [{ total: { localSpend: { amount: 5 }, totalInstalls: 0, taps: 1, impressions: 10 } }] } }
-		: authed('555'),
+	full: authed('555'),
+	'zero-installs': authed('555'),
 };
 
-process.stdout.write(JSON.stringify(bodies[mode] ?? {}));
+process.stdout.write(JSON.stringify(args.includes('token') ? { access_token: 'tok' } : (bodies[mode] ?? {})));

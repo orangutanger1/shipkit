@@ -166,9 +166,17 @@ test('collectAds reports configured-without-org when credentials exist but no or
 	assert.equal(d.org, null);
 });
 
-test('collectAds aggregates totals across report rows (total and granularity fallback) and computes cpi', async () => {
+/** Apple Ads v1 answering the campaign report with `rows`. */
+const adsReport = (rows) => async (url, init) => {
+	assert.match(String(url), /reports\/apps\/campaigns\/query$/);
+	assert.equal(init.headers['X-AP-Context'], 'adAccountId=555');
+	return { ok: true, status: 200, text: async () => JSON.stringify({ result: { rows } }) };
+};
+const metrics = (spend, installs, taps, impressions) => ({ totalMetrics: { localSpend: { amount: String(spend), currency: 'USD' }, totalInstalls: installs, taps, impressions } });
+
+test('collectAds sums the campaign rows of the last seven days and computes cpi', async () => {
 	process.env.FAKE_ASC_MODE = 'full';
-	const d = await collectAds({ cfg: {} });
+	const d = await withFetch(adsReport([metrics(12.5, 3, 10, 100), metrics(2.5, 1, 4, 40)]), () => collectAds({ cfg: {} }));
 	assert.equal(d.configured, true);
 	assert.equal(d.org, '555');
 	assert.equal(d.campaigns, 2);
@@ -179,9 +187,16 @@ test('collectAds aggregates totals across report rows (total and granularity fal
 	assert.equal(d.cpi, 15 / 4);
 });
 
+test('collectAds reads a report Apple will not serve as an idle account', async () => {
+	process.env.FAKE_ASC_MODE = 'full';
+	const d = await withFetch(async () => ({ ok: false, status: 500, text: async () => '{}' }), () => collectAds({ cfg: {} }));
+	assert.equal(d.campaigns, 0);
+	assert.equal(d.cpi, null);
+});
+
 test('collectAds reports a null cpi when there are zero installs', async () => {
 	process.env.FAKE_ASC_MODE = 'zero-installs';
-	const d = await collectAds({ cfg: {} });
+	const d = await withFetch(adsReport([metrics(5, 0, 1, 10)]), () => collectAds({ cfg: {} }));
 	assert.equal(d.cpi, null);
 	delete process.env.FAKE_ASC_MODE;
 });
@@ -192,7 +207,7 @@ test('collectAds reports a null cpi when there are zero installs', async () => {
 // fetched a single spend row.
 test('collectAds reads the org id off the key asc actually emits', async () => {
 	process.env.FAKE_ASC_MODE = 'full';
-	const d = await collectAds({ cfg: {} });
+	const d = await withFetch(adsReport([metrics(1, 1, 1, 1), metrics(1, 1, 1, 1)]), () => collectAds({ cfg: {} }));
 	assert.equal(d.org, '555');
 	assert.equal(d.campaigns, 2);
 	delete process.env.FAKE_ASC_MODE;

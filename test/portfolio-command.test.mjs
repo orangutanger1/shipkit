@@ -28,12 +28,15 @@ function ascLive({ state = 'READY_FOR_SALE', created = '2026-08-01T00:00:00.000Z
 			{ attributes: { versionString: '1.0.0', appStoreState: 'READY_FOR_SALE', createdDate: first } },
 		] } }],
 		['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { org: '555' } } }],
-		['ads reports preset', { out: { data: { reportingDataResponse: { row: [{ total: { localSpend: { amount: 30 }, totalInstalls: 10 } }] } } } }],
+		['ads auth token', { out: { access_token: 'tok' } }],
 	]);
 }
 
+/** RevenueCat answers with `revenue`; Apple Ads v1 with a month of spend. */
 const rcFetch = (revenue = 500) => async (url) => {
 	const href = String(url);
+	if (href.startsWith('https://api.ads.apple.com/v1/reports/'))
+		return json({ result: { rows: [{ metadata: { id: 1 }, totalMetrics: { localSpend: { amount: '30', currency: 'USD' }, totalInstalls: 10 } }] } });
 	if (href.includes('/metrics/overview')) return json({ metrics: [{ id: 'mrr', value: revenue }] });
 	return json({ items: [{ id: 'projX', name: 'Demo' }] });
 };

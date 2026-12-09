@@ -107,7 +107,7 @@ scripts/metrics.mjs  acorn-based complexity/CRAP/LOC gate
 | 2 | ~~No product brief beyond `scout brief` (keyword-shaped, not product-shaped).~~ **Done** — `ship product brief`. | P0 |
 | 3 | No design system, UX spec, flow model, or component inventory. | P0 |
 | 4 | No post-implementation visual/behavioural QA. `preflight` gates the *store*, not the *app*. | P0 |
-| 5 | Apple Ads v5 sunset 2027-01-26 not yet migrated (notes exist, no client). | P0 |
+| 5 | ~~Apple Ads v5 sunset 2027-01-26 not yet migrated (notes exist, no client).~~ **Done** — every `ship ads` path is on the Platform API v1; see `docs/apple-ads-platform-api.md`. | P0 |
 | 6 | Onboarding/paywall *analysis* exists (`lib/paywall.mjs`); nothing *designs* them. | P1 |
 | 7 | `status`/`portfolio` report state; they don't diagnose or recommend. | P1 |
 | 8 | ~~Analytics `bottleneck` stops at "which stage"; no cause, no action.~~ **Done** — `ship analytics diagnose`. | P1 |

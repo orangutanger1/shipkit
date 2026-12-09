@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { CONFIG_NAME, loadConfig } from '../config.mjs';
 import { asc, fetchJSON } from '../exec.mjs';
 import { ShipError } from '../log.mjs';
-import { metric, reportRows } from './asc-report.mjs';
+import { recentCampaigns } from './ads-client.mjs';
 import { daysElapsed } from './dates.mjs';
 import { moneyOrDash, num } from './fmt.mjs';
 import { apiKey, listProjects } from './revenuecat.mjs';
@@ -15,10 +15,6 @@ import { memo, settle } from './util.mjs';
 
 /** @typedef {import('./revenuecat.mjs').RcRow} RcRow */
 /** @typedef {import('./util.mjs').Json} Json */
-/** One granularity bucket, or the `total` block, of an Apple Ads report row. */
-/** @typedef {{localSpend?: Json, totalInstalls?: Json, installs?: Json}} AdsMetricBucket */
-/** One flattened Apple Ads report row, loosely. */
-/** @typedef {{total?: AdsMetricBucket, granularity?: AdsMetricBucket[]}} AdsReportRow */
 /** @typedef {import('../exec.mjs').AscPayload} AscPayload */
 /** @typedef {import('../config.mjs').Config} Config */
 /** One `asc versions list` row, loosely. */
@@ -213,25 +209,14 @@ async function adsProbe(cfg, credentialed) {
 	if (!auth?.ok) return { spend: null, skipped: 'no Apple Ads credentials' };
 	const org = cfg.ads?.orgId ?? process.env.ASC_ADS_ORG_ID ?? auth.org ?? null;
 	if (!org) return { spend: null, skipped: 'no ads.orgId' };
-	const report = await asc(
-		[
-			'ads', 'reports', 'preset',
-			'--level', 'campaigns',
-			'--last-days', '30',
-			'--granularity', 'MONTHLY',
-			'--fields', 'campaignName,localSpend,totalInstalls',
-			'--org', String(org),
-		],
-		{ fallback: null },
-	);
-	if (!report) throw new ShipError('Apple Ads report unavailable');
-	const rows = /** @type {AdsReportRow[]} */ (reportRows(report));
+	const rows = await recentCampaigns(String(org), 30).catch((err) => {
+		throw new ShipError('Apple Ads report unavailable', { hint: err instanceof Error ? err.message : String(err) });
+	});
 	let spend = 0;
 	let installs = 0;
-	for (const row of rows) {
-		const t = row.total ?? row.granularity?.[0] ?? {};
-		spend += metric(t.localSpend ?? null);
-		installs += metric(t.totalInstalls ?? t.installs ?? null);
+	for (const r of rows) {
+		spend += r.spend;
+		installs += r.installs;
 	}
 	return { spend, installs, campaigns: rows.length, org: String(org) };
 }
