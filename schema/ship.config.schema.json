@@ -281,6 +281,11 @@
 					"type": "number",
 					"default": 12,
 					"description": "How many dated artifacts (mining, snapshot) to keep in ads.dir. Older ones are pruned and every kept one is listed in index.json."
+				},
+				"genre": {
+					"type": ["string", "null"],
+					"default": null,
+					"description": "Apple Ads genre for `ship ads popularity`, e.g. PRODUCTIVITY_UTILITIES. App Store category names fold in (utilities, health & fitness)."
 				}
 			}
 		},

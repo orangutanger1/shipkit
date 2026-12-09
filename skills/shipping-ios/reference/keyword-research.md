@@ -18,5 +18,16 @@ ship aso apply --locale en-US        # writes it into the staged listing
 ship aso competitors --locale en-US
 ```
 
+Seeds from Apple's own leaderboard: `ship ads popularity` lists the top 500
+search terms in your genre and storefront, week over week (needs Apple Ads
+credentials, spends nothing). It is a head-term board — a long-tail phrase is
+usually absent — so use `--contains` with a short stem and feed the result to
+harvest, which finds the long tail from there:
+
+```bash
+ship ads popularity --genre utilities                    # who is rising in your genre
+ship aso harvest --seeds "$(ship ads popularity --genre utilities --contains car --seeds)"
+```
+
 Research first, listing second, ads third. Ads bid on terms the listing already
 ranks for; bidding on terms your metadata ignores pays Apple to fix your ASO.

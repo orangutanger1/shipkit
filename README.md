@@ -77,7 +77,7 @@ binaries, and `ship doctor` tells you which one is missing.
   "eas":        { "projectId": "…", "profile": "production", "channel": "production" },
   "store":      { "dir": "store", "locales": ["en-US", "de-DE", …] },
   "revenuecat": { "projectId": "projf0d996da", "entitlement": "pro", "keyEnv": "EXPO_PUBLIC_RC_IOS_KEY" },
-  "ads":        { "orgId": null, "dir": "aso/asa", "targetCpi": 1.50, "subPrice": 4.99, "retentionMonths": 1, "seedBid": 0.60, "baselineInstallRate": 0.4, "retain": 12 },
+  "ads":        { "orgId": null, "dir": "aso/asa", "targetCpi": 1.50, "subPrice": 4.99, "retentionMonths": 1, "seedBid": 0.60, "baselineInstallRate": 0.4, "retain": 12, "genre": "utilities" },
   "aso":        { "dir": "aso", "seeds": [], "seedsByLocale": { "de-DE": ["kfz scheckheft"] }, "minVolume": 10 },
   "loc":        { "sourceLocale": null, "glossary": "store/glossary.json" },
   "analytics":  { "dir": ".asc/analytics" },
@@ -370,6 +370,7 @@ ship ads snapshot                      # observed state, with ids
 ship ads sync --dry-run                # the mutation set, exactly
 ship ads report --level ad-group       # where a bid regression is visible
 ship ads mine --apply --confirm        # negatives + promotions, with evidence
+ship ads popularity --contains car     # Apple's genre leaderboard, week over week; --seeds feeds aso harvest
 ```
 
 **Migrating a plan written before ids were recorded.** Nothing to do by hand: a
