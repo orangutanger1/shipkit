@@ -311,7 +311,7 @@ export function buildPlan({
 		if (!spec.when(ctx)) return null;
 		return {
 			role,
-			...campaignShell(...spec.shell(ctx)),
+			...campaignShell(...spec.shell(ctx), ctx.market),
 			adGroups: spec.adGroups(ctx),
 			negativeKeywords: spec.negatives(ctx),
 			rationale: spec.rationale,
