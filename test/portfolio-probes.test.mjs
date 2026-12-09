@@ -123,21 +123,22 @@ test('the revenue probe shows no revenue when the metrics endpoint answers with 
 // The payload is the captured one, not a hand-written one: asc calls the field
 // `org_id`, and reading `active.org` instead meant a fully configured account
 // probed as "no ads.orgId" — silently, with a plausible message.
+/** Apple Ads v1 answering the campaign report with `rows`, for whichever account asks. */
+const adsReport = (rows) => async (url) => {
+	assert.match(String(url), /\/v1\/reports\/apps\/campaigns\/query$/);
+	return json({ result: { rows } });
+};
+const TOKEN = ['ads auth token', { out: { access_token: 'tok' } }];
+
 test('the ads probe resolves the org from the account when cfg and the environment name none', async () => {
-	setBin('asc', [
-		['ads auth status', { out: liveAsc('ads-auth-status') }],
-		['ads reports preset', { out: { data: { reportingDataResponse: { row: [] } } } }],
-	]);
-	const row = await ctx().adsFor({ ads: {} });
+	setBin('asc', [TOKEN, ['ads auth status', { out: liveAsc('ads-auth-status') }]]);
+	const row = await withFetch(adsReport([]), () => ctx().adsFor({ ads: {} }));
 	assert.equal(row.org, LIVE_APP.adsOrgId);
 });
 
 test('the ads probe still reads the camelCase org spellings a future asc might use', async () => {
-	setBin('asc', [
-		['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { orgId: 'orgB' } } }],
-		['ads reports preset', { out: { data: { reportingDataResponse: { row: [] } } } }],
-	]);
-	const row = await ctx().adsFor({ ads: {} });
+	setBin('asc', [TOKEN, ['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { orgId: 'orgB' } } }]]);
+	const row = await withFetch(adsReport([]), () => ctx().adsFor({ ads: {} }));
 	assert.equal(row.org, 'orgB');
 });
 
@@ -148,16 +149,13 @@ test('the ads probe skips when no org can be found anywhere', async () => {
 });
 
 test('the ads probe sums spend and installs across rows with different shapes', async () => {
-	setBin('asc', [
-		['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { org: 'orgA' } } }],
-		['ads reports preset', { out: { data: { reportingDataResponse: { row: [
-			// Granularity only, no `total`; installs under `installs`, not `totalInstalls`.
-			{ granularity: [{ localSpend: { amount: 5 }, installs: 3 }] },
-			// Neither `total` nor `granularity`, and no spend or install field at all.
-			{},
-		] } } } }],
-	]);
-	const row = await ctx().adsFor({ ads: { orgId: 'orgA' } });
+	setBin('asc', [TOKEN, ['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { org: 'orgA' } } }]]);
+	const row = await withFetch(adsReport([
+		// Tap installs only, no `totalInstalls`.
+		{ metadata: { id: 1 }, totalMetrics: { localSpend: { amount: '5', currency: 'USD' }, tapInstalls: 3 } },
+		// No metrics at all: an idle campaign.
+		{},
+	]), () => ctx().adsFor({ ads: { orgId: 'orgA' } }));
 	assert.equal(row.spend, 5);
 	assert.equal(row.installs, 3);
 	assert.equal(row.campaigns, 2);
@@ -177,7 +175,11 @@ test('a failing ads probe becomes an error cell without breaking the row', async
 		['ads auth status', { out: { credentials: [{ name: 'Ads' }], active: { org: 'orgA' } } }],
 	]);
 	const dir = await repo({ config: { name: 'Demo', bundleId: 'com.demo.app', asc: { appId: '1' }, ads: { orgId: 'orgA' } } });
-	const fetchStub = async (url) => (String(url).includes('/metrics/overview') ? json({ metrics: [] }) : json({ items: [] }));
+	const fetchStub = async (url) => {
+		const href = String(url);
+		if (href.startsWith('https://api.ads.apple.com/')) return json({ error: { errors: [{ messageCode: 'INTERNAL' }] } }, 500);
+		return href.includes('/metrics/overview') ? json({ metrics: [] }) : json({ items: [] });
+	};
 
 	const row = await withFetch(fetchStub, () => collectRow({ path: dir, name: 'demo' }, ctx()));
 	assert.equal(row.error, null, 'a dead probe must not kill the row');

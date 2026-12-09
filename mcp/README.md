@@ -92,8 +92,11 @@ Credentials are **separate from App Store Connect**. In
      --key-id "$ASA_KEY_ID" --private-key ~/.asc/asa-private.p8 --org "$ASA_ORG_ID"
    ```
 
-API v5 sunsets **2027-01-26** in favour of the Apple Ads Platform API. Both this
-server and `asc ads` target v5.
+Campaign Management API v5 stops working on **2027-01-26**; Apple's replacement
+is the Apple Ads Platform API v1. **This MCP server targets v5** and will stop
+answering then unless its maintainer moves it. `ship ads` already talks to v1
+directly — it borrows only the token from `asc ads auth`, which keeps working —
+so the CLI half is unaffected. See [the migration notes](../docs/apple-ads-platform-api.md).
 
 ## Division of labour
 

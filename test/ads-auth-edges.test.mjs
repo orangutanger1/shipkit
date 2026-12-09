@@ -6,7 +6,7 @@
 // and ads-plan-edges.test.mjs for that half.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fakeBins, fakeHome, inDir, repo, resetCalls, setBin, capture } from './fixtures/cmd.mjs';
+import { fakeBins, fakeHome, inDir, json, repo, resetCalls, setBin, capture, withFetch } from './fixtures/cmd.mjs';
 
 await fakeHome();
 await fakeBins(['asc']);
@@ -41,111 +41,54 @@ test('requireOrg refuses to guess, and names every way to supply one', () => {
 	assert.equal(requireOrg({ ads: { orgId: 42 } }, {}), '42', 'a numeric org id still comes back as a string');
 });
 
-test('status --json falls back to the raw payload when `me` answers with no data wrapper', async () => {
+/** Credentials in place; `/me` and `/acls` answer from `routes`. */
+async function statusWith(routes, flags = {}) {
 	setBin('asc', [
 		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
 		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: { userId: 5, parentOrgId: '1' } }],
-		['ads acls', { out: { data: [] } }],
+		['ads auth token', { out: { access_token: 'tok' } }],
 	]);
-	const { out } = await run(status, { flags: { json: true } });
+	const fetch = async (url) => {
+		const path = String(url).replace('https://api.ads.apple.com/v1/', '');
+		return path in routes ? json(routes[path]) : json({ error: { errors: [{ messageCode: 'NOT_FOUND' }] } }, 404);
+	};
+	return withFetch(fetch, () => run(status, { flags }));
+}
+
+test('status --json reports who the token belongs to, in the names it always used', async () => {
+	const { out } = await statusWith({ me: { result: { userId: 5, orgId: 1 } }, acls: { result: { acls: [] } } }, { json: true });
 	const parsed = JSON.parse(out);
-	assert.deepEqual(parsed.me, { userId: 5, parentOrgId: '1' }, 'no `.data` to unwrap, so the payload itself is the account');
+	assert.deepEqual(parsed.me, { userId: 5, parentOrgId: 1 }, 'v1 calls the root org `orgId`; v5 called it `parentOrgId`');
+	assert.deepEqual(parsed.orgs, []);
 });
 
-test('status --json reports `me` as-is when the account API answers with a bare scalar', async () => {
-	// Seen from a misbehaving proxy: a 200 with a JSON body that is not an
-	// object at all. The command should report it rather than crash reading
-	// `.data` off it.
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: '42' }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out } = await run(status, { flags: { json: true } });
-	assert.equal(JSON.parse(out).me, 42);
-});
-
-test('status prints nothing about the user rather than crashing when `me` is a bare scalar', async () => {
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: '42' }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out } = await run(status);
+test('status reports no account at all when /me is refused', async () => {
+	const { out: raw } = await statusWith({ acls: { result: { acls: [] } } }, { json: true });
+	assert.equal(JSON.parse(raw).me, null);
+	const { out } = await statusWith({ acls: { result: { acls: [] } } });
 	assert.doesNotMatch(out, /user/i, 'nothing to attribute a user id to');
 });
 
-test('status reports no account at all when `asc ads me` answers with nothing', async () => {
-	// Apple has answered a 200 with an empty body before; there is no user to
-	// report, and that is different from a scalar or an object with no data.
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: '' }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out: json } = await run(status, { flags: { json: true } });
-	assert.equal(JSON.parse(json).me, null);
-	const { out } = await run(status);
-	assert.doesNotMatch(out, /user/i, 'nothing to attribute a user id to');
-});
-
-test('status prints "user ?" rather than crashing when only one of userId/parentOrgId is known', async () => {
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: { data: { userId: 42 } } }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out } = await run(status);
-	assert.match(out, /user 42 · parent org \?/, 'a userId with no parent org still prints, with ? standing in');
+test('status prints "user ?" rather than crashing when only one of userId/orgId is known', async () => {
+	const { out } = await statusWith({ me: { result: { userId: 42 } } });
+	assert.match(out, /user 42 · parent org \?/, 'a userId with no org still prints, with ? standing in');
 });
 
 test('status prints "user ?" the other way round too, and skips the line entirely when neither is known', async () => {
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: { data: { parentOrgId: '9' } } }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out } = await run(status);
+	const { out } = await statusWith({ me: { result: { orgId: 9 } } });
 	assert.match(out, /user \? · parent org 9/);
-
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: { data: {} } }],
-		['ads acls', { out: { data: [] } }],
-	]);
-	const { out: none } = await run(status);
+	const { out: none } = await statusWith({ me: { result: {} } });
 	assert.doesNotMatch(none, /parent org/, 'nothing worth printing when neither field came back');
 });
 
-test('the organizations table survives a row missing every optional field, next to one missing only some', async () => {
-	setBin('asc', [
-		['ads auth status --output json', { out: { active: { org_id: '1', profile: 'demo' } } }],
-		['ads auth status', { out: 'Active auth: demo\n' }],
-		['ads me', { out: { data: { userId: 1, parentOrgId: '1' } } }],
-		[
-			'ads acls',
-			{
-				out: {
-					data: [
-						// Only `id` and `roles` (the older field names); the rest is missing.
-						{ id: 'A1', roles: ['Read Only'] },
-						// Nothing at all — every column must still render, as blanks.
-						{},
-					],
-				},
-			},
-		],
-	]);
-	const { out } = await run(status);
-	assert.match(out, /A1/, 'falls back to `id` when `orgId` is absent');
-	assert.match(out, /Read Only/, 'falls back to the older `roles` field when `roleNames` is absent');
+test('the ad accounts table survives a row missing every optional field, next to one missing only some', async () => {
+	const { out } = await statusWith({
+		me: { result: { userId: 1, orgId: 1 } },
+		acls: { result: { acls: [{ adAccount: { id: 'A1' }, roles: ['Read Only'] }, {}] } },
+	});
+	assert.match(out, /Ad accounts \(2\)/);
+	assert.match(out, /A1/);
+	assert.match(out, /Read Only/);
 });
 
 test('login is named after the org, not the app, when there is no repo to read a name from', async () => {

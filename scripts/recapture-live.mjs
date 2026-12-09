@@ -30,8 +30,6 @@ const OUT = new URL('../test/fixtures/live/asc/', import.meta.url);
 const COMMANDS = {
 	'auth-status': ['auth', 'status'],
 	'ads-auth-status': ['ads', 'auth', 'status'],
-	'ads-acls': ['ads', 'acls'],
-	'ads-me': ['ads', 'me'],
 	'apps-list': ['apps', 'list', '--bundle-id', BUNDLE, '--limit', '200'],
 	'apps-view': ['apps', 'view', '--id', APP],
 	'app-tags-list': ['app-tags', 'list', '--app', APP],

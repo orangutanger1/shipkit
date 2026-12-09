@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { loadConfig } from '../config.mjs';
 import { ShipError, c, good, heading, info, note, step, table, warn } from '../log.mjs';
 import { ASC, asc, run as exec } from '../exec.mjs';
-import { rowsOf } from './asc-report.mjs';
+import { v1Whoami } from './ads-http.mjs';
 import { emit } from './output.mjs';
 import { expandTilde } from './util.mjs';
 /** @typedef {import('../config.mjs').Config} Config */
@@ -40,7 +40,7 @@ export const orgOf = (cfg, flags) => flags.org ?? cfg?.ads?.orgId ?? process.env
 export function requireOrg(cfg, flags) {
 	const org = orgOf(cfg, flags);
 	if (!org)
-		throw new ShipError('no Apple Ads organization id', { hint: 'pass --org <id>, set ads.orgId in ship.config.json, or export ASC_ADS_ORG_ID — `asc ads acls --output json` lists the orgs this key can see' });
+		throw new ShipError('no Apple Ads organization id', { hint: 'pass --org <id>, set ads.orgId in ship.config.json, or export ASC_ADS_ORG_ID — `ship ads status` lists the ad accounts this key can see' });
 	return String(org);
 }
 
@@ -80,7 +80,7 @@ function setupGuide() {
 	note(`3. Sign in ${c.bold('as that API user')} → Account Settings → API → paste the public key → Generate API Client.`);
 	note('   That screen returns --client-id (starts SEARCHADS.), --team-id (often identical) and --key-id.');
 	note(`4. ${c.bold('--org')} is the organization id shown in the URL / account picker;`);
-	note('   after login `asc ads acls --output json` lists every org you can reach.');
+	note('   after login `ship ads status` lists every ad account you can reach.');
 	process.stdout.write('\n');
 	note('`ship ads plan` works right now without any of this.');
 }
@@ -96,17 +96,16 @@ export async function status({ flags }) {
 		setupGuide();
 		return 0;
 	}
-	const [me, acls] = await Promise.all([asc(['ads', 'me'], { fallback: null, allowFail: true }), asc(['ads', 'acls'], { fallback: null, allowFail: true })]);
-	const orgs = rowsOf(acls, { allowSingle: false }).map(asObj);
-	if (flags.json) return emit({ configured: true, me: isObj(me) ? (me.data ?? me) : (me ?? null), orgs });
+	const { me, orgs } = await v1Whoami();
+	if (flags.json) return emit({ configured: true, me, orgs });
 	heading('Apple Search Ads');
 	for (const line of text.split('\n')) note(line);
-	const user = asObj((isObj(me) ? me.data : me) ?? {});
+	const user = asObj(me ?? {});
 	if (user.parentOrgId || user.userId) info(`user ${c.bold(String(user.userId ?? '?'))} · parent org ${c.bold(String(user.parentOrgId ?? '?'))}`);
-	heading(`Organizations (${orgs.length})`);
+	heading(`Ad accounts (${orgs.length})`);
 	table(orgs, [
-		{ header: 'orgId', get: (o) => o.orgId ?? o.id ?? '' }, { header: 'name', get: (o) => o.orgName ?? o.parentOrgName ?? o.name ?? '' },
-		{ header: 'currency', get: (o) => o.currency ?? '' }, { header: 'roles', get: (o) => asArr(o.roleNames ?? o.roles).join(',') },
+		{ header: 'adAccountId', get: (o) => o.orgId ?? '' }, { header: 'name', get: (o) => o.orgName ?? '' },
+		{ header: 'org', get: (o) => o.parentOrgId ?? '' }, { header: 'roles', get: (o) => asArr(o.roleNames).join(',') },
 	]);
 	const selected = orgOf(cfg, flags);
 	if (selected) info(`ads.orgId = ${c.bold(String(selected))}`);

@@ -4,7 +4,7 @@
 import { asc } from '../exec.mjs';
 import { LIMITS } from '../config.mjs';
 import { ShipError, c, note } from '../log.mjs';
-import { metric, reportRows } from './asc-report.mjs';
+import { recentCampaigns } from './ads-client.mjs';
 import { DASH } from './fmt.mjs';
 import { keywordList, readStaged } from './locales.mjs';
 import { otaSafety } from './native.mjs';
@@ -93,26 +93,16 @@ export async function collectAds(ctx) {
 	const org = ctx.cfg.ads?.orgId ?? process.env.ASC_ADS_ORG_ID ?? active.org_id ?? active.org ?? active.orgId ?? null;
 	if (!org) return { configured: true, org: null };
 
-	const report = await asc(
-		[
-			'ads', 'reports', 'preset',
-			'--level', 'campaigns',
-			'--last-days', '7',
-			'--granularity', 'DAILY',
-			'--fields', 'campaignName,impressions,taps,localSpend,totalInstalls',
-			'--org', String(org),
-		],
-		{ fallback: null },
-	);
-	const rows = reportRows(report);
+	// A report that will not come back reads as an idle account, as it always
+	// has here: the section is a glance, and `ship ads report` is the place to
+	// find out why.
+	const rows = await recentCampaigns(String(org), 7).catch(() => []);
 	const totals = { spend: 0, installs: 0, taps: 0, impressions: 0 };
-	for (const row of rows) {
-		const r = objOrEmpty(row);
-		const t = objOrEmpty(r.total ?? (Array.isArray(r.granularity) ? r.granularity[0] : null));
-		totals.spend += metric(t.localSpend);
-		totals.installs += metric(t.totalInstalls ?? t.installs);
-		totals.taps += metric(t.taps);
-		totals.impressions += metric(t.impressions);
+	for (const r of rows) {
+		totals.spend += r.spend;
+		totals.installs += r.installs;
+		totals.taps += r.taps;
+		totals.impressions += r.impressions;
 	}
 	return {
 		configured: true,

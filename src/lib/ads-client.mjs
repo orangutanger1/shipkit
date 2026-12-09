@@ -1,19 +1,26 @@
-// Apple Ads Campaign Management API client: report pulling, payload-file
-// mutations, and the object CRUD `sync`/`applyMining` drive. Credential
-// resolution lives in ads-auth.mjs; the apply engine lives in ads-apply.mjs.
-import { mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { ShipError, warn } from '../log.mjs';
-import { ASC, asc, run as exec } from '../exec.mjs';
+// Apple Ads client: report pulling and the object CRUD `sync`/`applyMining`
+// drive, over the Apple Ads Platform API v1. Credential resolution lives in
+// ads-auth.mjs; the apply engine lives in ads-apply.mjs; the wire grammar lives
+// in ads-v1.mjs and the HTTP in ads-http.mjs.
+//
+// This used to be Campaign Management API v5 through `asc`, which Apple turns
+// off on 2027-01-26. Every export keeps its v5-era signature and row shape —
+// rows pass through the adapters in ads-v1.mjs — so the commands, the
+// reconciler and every synced plan on disk carry over without a diff.
+import { ShipError, note, warn } from '../log.mjs';
 import { num, round2 } from './fmt.mjs';
-import { metric, rowsOf } from './asc-report.mjs';
+import { DAY_MS, isoDay } from './dates.mjs';
+import { metric } from './asc-report.mjs';
 import { normaliseAdGroup, normaliseCampaign, normaliseKeyword } from './asa.mjs';
+import { v1Bulk, v1Query, v1Report, v1Request, v1Write } from './ads-http.mjs';
+import {
+	PATHS, REPORTS, WRITES, adGroupBodyV1, adGroupRowV1, adGroupUpdateV1, campaignBodyV1, campaignRowV1,
+	campaignUpdateV1, creativeBodyV1, filter, keywordBodyV1, keywordRowV1, negativeBodyV1, rowsOfV1,
+} from './ads-v1.mjs';
 
 /** @typedef {import('./util.mjs').Json} Json */
 /** @typedef {import('./util.mjs').JsonObject} JsonObject */
 /** @typedef {import('./util.mjs').JsonArray} JsonArray */
-/** @typedef {import('../exec.mjs').AscPayload} AscPayload */
 /** Every JSON scalar, i.e. exactly what `num` coerces. */
 /** @typedef {string|number|boolean|null} Num */
 /**
@@ -21,13 +28,10 @@ import { normaliseAdGroup, normaliseCampaign, normaliseKeyword } from './asa.mjs
  * @typedef {JsonObject & {amount?: Json, currency?: Json}} MoneyRow
  */
 /**
- * Anything asc answers with, viewed as a row: report rows, list rows and
- * mutation answers share one loose view whose fields are all optional and as
- * loose as the payload allows.
+ * Anything Apple answers with, viewed as a row: list rows and mutation answers
+ * share one loose view whose fields are all optional and as loose as the
+ * payload allows.
  * @typedef {JsonObject & {
- *   data?: Row,
- *   reportingDataResponse?: JsonObject & {row?: Json},
- *   row?: Json, total?: TotalsRow, granularity?: Row[], metadata?: TotalsRow,
  *   localSpend?: MoneyRow,
  *   campaignId?: Json, adGroupId?: Json, keywordId?: Json,
  *   campaignStatus?: Json, adGroupStatus?: Json, keywordStatus?: Json,
@@ -36,17 +40,6 @@ import { normaliseAdGroup, normaliseCampaign, normaliseKeyword } from './asa.mjs
  *   servingStatus?: Json, productPageId?: Json, countriesOrRegions?: JsonArray,
  *   defaultBidAmount?: Json,
  * }} Row
- */
-/** The keys `totalsOf` accumulates from granularity buckets. */
-/** @typedef {'impressions'|'taps'|'tapInstalls'|'totalInstalls'|'installs'|'newDownloads'|'redownloads'} MetricKey */
-/**
- * The totals view of a report row: Apple's `total` block when present, else
- * the row metadata, else an accumulation over the granularity buckets.
- * @typedef {JsonObject & {
- *   localSpend?: MoneyRow,
- *   impressions?: Num, taps?: Num, installs?: Num, totalInstalls?: Num,
- *   tapInstalls?: Num, newDownloads?: Num, redownloads?: Num,
- * }} TotalsRow
  */
 /**
  * One flattened performance row: what `pullReport` yields and every report
@@ -77,108 +70,93 @@ import { normaliseAdGroup, normaliseCampaign, normaliseKeyword } from './asa.mjs
 /** @typedef {{id: string|null, name: string|null, status: string|null, displayStatus: string|null, defaultBidAmount: number|null, automatedKeywordsOptIn: boolean, modificationTime: string|null, keywords: SnapshotKeyword[], performance?: MetricRow}} SnapshotAdGroup */
 /** @typedef {{id: string|null, text: string|null, matchType: string|null, status: string|null, bidAmount: number|null, modificationTime: string|null, performance?: MetricRow}} SnapshotKeyword */
 
-/**
- * Narrow an untrusted JSON value to the loose {@link Row} view.
- * @param {Json|undefined} v
- * @returns {v is Row}
- */
+/** @param {Json|undefined} v @returns {v is Row} */
 const isRow = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/**
- * View any JSON value as a {@link Row}: objects pass through untouched,
- * anything else reads as an empty row — exactly what property access on a
- * scalar would have yielded.
- * @param {Json|undefined} v
- * @returns {Row}
- */
+/** @param {Json|undefined} v @returns {Row} */
 const asRow = (v) => (isRow(v) ? v : {});
+/** @param {string} org */
+const ctxOf = (org) => ({ adAccountId: org });
 
-/**
- * List endpoints answer with rows; every element is viewed as a {@link Row}.
- * @param {AscPayload|null|undefined} res
- * @returns {Row[]}
- */
-const asRows = (res) => rowsOf(res, { allowSingle: false }).map(asRow);
-
-/** @typedef {{preset: string, scoped: boolean, fields: string, label: (m: JsonObject) => Json}} ReportLevelSpec */
+/** @typedef {{path: string, scoped: boolean, label: (m: Row) => Json, ids: (m: Row) => {campaignId: Json, adGroupId: Json, keywordId: Json}}} ReportLevelSpec */
 /** @type {Record<string, ReportLevelSpec>} */
 export const LEVELS = {
 	campaign: {
-		preset: 'campaigns', scoped: false, fields: 'campaignId,campaignName,campaignStatus,impressions,taps,tapInstalls,totalInstalls,localSpend',
-		label: (m) => m.campaignName ?? m.name ?? '(unnamed)',
+		path: REPORTS.campaign, scoped: false, label: (m) => m.name ?? '(unnamed)',
+		ids: (m) => ({ campaignId: m.id ?? null, adGroupId: null, keywordId: null }),
 	},
 	'ad-group': {
-		preset: 'ad-groups', scoped: true, fields: 'adGroupId,adGroupName,adGroupStatus,impressions,taps,tapInstalls,totalInstalls,localSpend',
-		label: (m) => m.adGroupName ?? m.name ?? '(unnamed)',
+		path: REPORTS['ad-group'], scoped: true, label: (m) => m.name ?? '(unnamed)',
+		ids: (m) => ({ campaignId: m.campaignId ?? null, adGroupId: m.id ?? null, keywordId: null }),
 	},
 	keyword: {
-		preset: 'keywords', scoped: true, fields: 'keywordId,keyword,matchType,keywordStatus,adGroupId,impressions,taps,tapInstalls,totalInstalls,localSpend',
-		label: (m) => `${m.keyword ?? m.keywordText ?? '(unnamed)'}${m.matchType ? ` ${m.matchType}` : ''}`,
+		path: REPORTS.keyword, scoped: true, label: (m) => `${m.text ?? '(unnamed)'}${m.matchType ? ` ${m.matchType}` : ''}`,
+		ids: (m) => ({ campaignId: m.campaignId ?? null, adGroupId: m.adGroupId ?? null, keywordId: m.id ?? null }),
 	},
 	'search-term': {
-		preset: 'search-terms', scoped: true, fields: 'searchTermText,searchTermSource,keyword,matchType,adGroupId,impressions,taps,tapInstalls,totalInstalls,localSpend',
-		label: (m) => m.searchTermText ?? m.searchTerm ?? '(unnamed)',
+		path: REPORTS['search-term'], scoped: true, label: (m) => m.searchTermText ?? '(unnamed)',
+		ids: (m) => ({ campaignId: m.campaignId ?? null, adGroupId: m.adGroupId ?? null, keywordId: asRow(m.keyword).id ?? null }),
 	},
 };
-/** @type {MetricKey[]} */
-const METRIC_KEYS = ['impressions', 'taps', 'tapInstalls', 'totalInstalls', 'installs', 'newDownloads', 'redownloads'];
 
 /**
- * @param {Row} r
- * @returns {TotalsRow}
- */
-function totalsOf(r) {
-	if (r.total) return r.total;
-	const buckets = Array.isArray(r.granularity) ? r.granularity : [];
-	if (!buckets.length) return r.metadata ?? {};
-	/** @type {{localSpend: {amount: number, currency: Json}, impressions?: Num, taps?: Num, installs?: Num, totalInstalls?: Num, tapInstalls?: Num, newDownloads?: Num, redownloads?: Num}} */
-	const out = { localSpend: { amount: 0, currency: 'USD' } };
-	for (const b of buckets) {
-		out.localSpend.amount += metric(b.localSpend ?? null);
-		out.localSpend.currency = b.localSpend?.currency ?? out.localSpend.currency;
-		for (const k of METRIC_KEYS) {
-			const v = b[k];
-			if (v !== undefined) out[k] = num(out[k]) + num(typeof v === 'object' && v !== null ? 0 : v);
-		}
-	}
-	return out;
-}
-
-/**
- * Flatten one report row into the {@link MetricRow} every view consumes.
+ * Flatten one v1 report row — `{metadata, totalMetrics}` — into the
+ * {@link MetricRow} every view consumes. Installs are `totalInstalls`, tap and
+ * view-through together, which is what v5's `totalInstalls` counted too.
  * @param {Row} r
  * @param {string} level
  * @returns {MetricRow}
  */
 function metricRow(r, level) {
-	const meta = r.metadata ?? {}, t = totalsOf(r);
+	const meta = asRow(r.metadata);
+	/** @type {Record<string, any>} */
+	const t = asRow(r.totalMetrics);
 	const spend = metric(t.localSpend ?? null), impressions = num(t.impressions), taps = num(t.taps);
-	const installs = num(t.totalInstalls ?? t.tapInstalls ?? t.installs ?? num(t.newDownloads) + num(t.redownloads));
+	const installs = num(t.totalInstalls ?? t.tapInstalls);
 	return {
-		level, name: LEVELS[level].label(meta),
-		campaignId: meta.campaignId ?? r.campaignId ?? null,
-		adGroupId: meta.adGroupId ?? null, keywordId: meta.keywordId ?? null,
-		status: meta.campaignStatus ?? meta.adGroupStatus ?? meta.keywordStatus ?? meta.status ?? '',
+		level, name: LEVELS[level].label(meta), ...LEVELS[level].ids(meta),
+		status: meta.status ?? '',
 		impressions, taps, installs, spend,
-		currency: t.localSpend?.currency ?? 'USD',
+		currency: asRow(t.localSpend).currency ?? 'USD',
 		cpi: installs ? round2(spend / installs) : null,
 		cpt: taps ? round2(spend / taps) : null,
 		ttr: impressions ? taps / impressions : 0,
 		conversionRate: taps ? installs / taps : 0,
 	};
 }
+
 /**
- * The report rows a payload carries, `other` totals excluded: Apple buries
- * them under `data.reportingDataResponse.row`, asc sometimes unwraps a level.
- * @param {AscPayload|null|undefined} res
- * @returns {Row[]}
+ * The campaigns a scoped report has to be asked about one by one: every level
+ * below `campaign` refuses a request without a `campaignId` filter.
+ * @param {string} org
+ * @param {Json|null|undefined} campaign
+ * @param {string} what
+ * @returns {Promise<string[]>}
  */
-const adsReportRows = (res) => {
-	const body = asRow(res), inner = asRow(body.data);
-	const block = inner.reportingDataResponse ?? body.reportingDataResponse;
-	const rows = Array.isArray(block?.row) ? block.row : rowsOf(res, { allowSingle: false });
-	return rows.filter((r) => asRow(r).other !== true).map(asRow);
-};
+async function campaignIds(org, campaign, what) {
+	const ids = campaign ? [String(campaign)] : (await listCampaigns(org)).map((r) => String(r.id)).filter((id) => id && id !== 'undefined');
+	if (!ids.length) throw new ShipError(`org ${org} has no campaigns to ${what}`, { hint: 'run `ship ads plan`, then `ship ads sync`' });
+	return ids;
+}
+
+/**
+ * Raw rows of one report level, across every campaign when the level is scoped.
+ * @param {string} org
+ * @param {string} level
+ * @param {{from?: string, to?: string, campaign?: Json|null, adGroup?: Json|null}} window
+ * @returns {Promise<Row[]>}
+ */
+export async function reportRows(org, level, { from, to, campaign, adGroup }) {
+	const spec = LEVELS[level];
+	const narrow = adGroup ? [filter('adGroupId', String(adGroup))] : [];
+	if (!spec.scoped) {
+		const filters = campaign ? [filter('campaignId', String(campaign))] : [];
+		return v1Report(spec.path, ctxOf(org), { from, to, filters });
+	}
+	const out = [];
+	for (const id of await campaignIds(org, campaign, level === 'search-term' ? 'mine' : 'report on'))
+		out.push(...(await v1Report(spec.path, ctxOf(org), { from, to, filters: [filter('campaignId', id), ...narrow] })));
+	return out;
+}
 
 /**
  * Pull one report level and flatten each row into a {@link MetricRow}.
@@ -187,74 +165,27 @@ const adsReportRows = (res) => {
  * @param {{from?: string, to?: string, campaign?: Json|null, adGroup?: Json|null}} window
  * @returns {Promise<MetricRow[]>}
  */
-export async function pullReport(org, level, { from, to, campaign, adGroup }) {
-	const spec = LEVELS[level];
-	const base = [
-		'ads', 'reports', 'preset', '--level', spec.preset, '--from', from ?? '', '--to', to ?? '',
-		'--fields', spec.fields, '--sort', '-localSpend', '--org', String(org),
-		...(spec.preset === 'search-terms' ? [] : ['--return-row-totals']),
-	];
-	if (!spec.scoped) return adsReportRows(await asc(base)).map((r) => metricRow(r, level));
-	const ids = campaign
-		? [String(campaign)]
-		: (await listCampaigns(org)).map((r) => String(r.id)).filter((id) => id && id !== 'undefined');
-	if (!ids.length)
-		throw new ShipError(`org ${org} has no campaigns to report on`, { hint: 'run `ship ads plan`, then `ship ads sync`' });
-	const out = [];
-	for (const id of ids) {
-		const args = [...base, '--campaign', id, ...(adGroup ? ['--ad-group', String(adGroup)] : [])];
-		const res = await asc(args);
-		for (const r of adsReportRows(res)) out.push({ ...metricRow(r, level), campaignId: r.metadata?.campaignId ?? id });
-	}
-	return out;
-}
-/**
- * Write `body` to a temp file, hand `fn` its path, and pass the result through.
- * @template T
- * @param {string} name
- * @param {import('./ads-plan.mjs').WriteBody} body
- * @param {(file: string) => Promise<T>} fn
- * @returns {Promise<T>}
- */
-export async function withPayload(name, body, fn) {
-	const file = join(await mkdtemp(join(tmpdir(), 'ship-ads-')), name);
-	await writeFile(file, `${JSON.stringify(body, null, 2)}\n`);
-	return fn(file);
+export async function pullReport(org, level, window) {
+	return (await reportRows(org, level, window)).map((r) => metricRow(r, level));
 }
 
 /**
- * Every Apple Ads mutation is a payload file — the CLI takes no inline body —
- * so this always has one to pass.
- * @param {string[]} args
- * @param {{file: string}} opts
- * @returns {Promise<AscPayload|null>}
+ * Campaign totals over the last `days` days, today included — what `ship
+ * status` and `ship portfolio` put beside revenue.
+ * @param {string} org
+ * @param {number} days
+ * @param {number} [now]
+ * @returns {Promise<MetricRow[]>}
  */
-async function ascMutate(args, { file }) {
-	const full = [...args, '--file', file, '--output', 'json'];
-	const res = await exec(ASC, full, { mutating: true, allowFail: true });
-	if (res.skipped) return null;
-	if (res.code !== 0)
-		throw new ShipError(`asc ${args.slice(0, 4).join(' ')} exited ${res.code}`, {
-			hint: (res.stderr || res.stdout).trim().split('\n').slice(-8).join('\n'),
-		});
-	try {
-		const t = res.stdout.trim();
-		return t ? /** @type {AscPayload|null} */ (JSON.parse(t.slice(Math.max(0, t.search(/[[{]/))))) : null;
-	} catch {
-		return null;
-	}
-}
+export const recentCampaigns = (org, days, now = Date.now()) =>
+	pullReport(org, 'campaign', { from: isoDay(now - (days - 1) * DAY_MS), to: isoDay(now) });
 
 /**
- * The single object a mutation answered with: `data[0]` when asc wrapped a
- * list, the data block when it did not, else the payload itself.
- * @param {AscPayload|null|undefined} payload
- * @returns {Row|null|undefined}
+ * The single object a write answered with. Null under `--dry-run`.
+ * @param {Json|null} payload
+ * @returns {Row|null}
  */
-const one = (payload) => {
-	const data = isRow(payload) ? payload.data : undefined;
-	return Array.isArray(data) ? (data.length ? asRow(data[0]) : undefined) : asRow(data ?? payload);
-};
+const one = (payload) => (payload === null ? null : asRow(rowsOfV1(payload)[0]));
 
 /**
  * @param {Row[]} list
@@ -263,163 +194,102 @@ const one = (payload) => {
  */
 const byName = (list, name) => list.find((r) => r.name === name) ?? null;
 
-/**
- * @param {Num|undefined} n
- * @param {string} [currency]
- * @returns {{amount: string, currency: string}}
- */
-const amountOf = (n, currency = 'USD') => ({ amount: num(n).toFixed(2), currency });
-
-/** @typedef {{name: Json, adamId: string|number, countriesOrRegions: Array<string|null>, dailyBudgetAmount: {amount: string, currency: string}, startTime?: Json, endTime?: Json, supplySources: Json, billingEvent: Json, adChannelType: Json, status: Json}} CampaignBody */
-
-/**
- * @param {string} org
- * @returns {Promise<Row[]>}
- */
-export const listCampaigns = (org) => asc(['ads', 'campaigns', 'list', '--org', org, '--paginate'], { fallback: null }).then(asRows);
-/**
- * @param {string} org
- * @param {string} campaignId
- * @returns {Promise<Row[]>}
- */
-export const listAdGroups = (org, campaignId) =>
-	asc(['ads', 'ad-groups', 'list', '--campaign', campaignId, '--org', org, '--paginate'], { fallback: null }).then(asRows);
-/** @param {string} org @param {string} campaignId @param {string} adGroupId @returns {Promise<Row[]>} */
-export const listKeywords = (org, campaignId, adGroupId) =>
-	asc(['ads', 'targeting-keywords', 'list', '--campaign', campaignId, '--ad-group', adGroupId, '--org', org, '--paginate'], { fallback: [] }).then(asRows);
+/** @param {string} org @returns {Promise<Row[]>} */
+export const listCampaigns = async (org) => (await v1Query(PATHS.campaigns, ctxOf(org))).map(campaignRowV1);
 /** @param {string} org @param {string} campaignId @returns {Promise<Row[]>} */
-const listNegatives = (org, campaignId) =>
-	asc(['ads', 'campaign-negative-keywords', 'list', '--campaign', campaignId, '--org', org, '--paginate'], { fallback: [] }).then(asRows);
+export const listAdGroups = async (org, campaignId) =>
+	(await v1Query(PATHS.adGroups, ctxOf(org), { filters: [filter('campaignId', Number(campaignId))] })).map(adGroupRowV1);
+/** @param {string} org @param {string} _campaignId @param {string} adGroupId @returns {Promise<Row[]>} */
+export const listKeywords = async (org, _campaignId, adGroupId) =>
+	(await v1Query(PATHS.keywords, ctxOf(org), { filters: [filter('adGroupId', Number(adGroupId))] })).map(keywordRowV1);
 /**
- * @param {import('./ads-plan.mjs').PlannedCampaign} cp
- * @param {string|number} adamId
- * @param {string} currency
- * @returns {CampaignBody}
+ * Campaign-level negatives only: `adGroupId IS_NULL` beside the campaign. The
+ * endpoint refuses a query with no `adGroupId` clause at all.
+ * @param {string} org @param {string} campaignId @returns {Promise<Row[]>}
  */
-function campaignBody(cp, adamId, currency) {
-	return {
-		name: cp.name, adamId, countriesOrRegions: cp.countriesOrRegions,
-		dailyBudgetAmount: amountOf(cp.dailyBudget, currency),
-		...(cp.startTime ? { startTime: cp.startTime } : {}),
-		...(cp.endTime ? { endTime: cp.endTime } : {}),
-		supplySources: cp.supplySources, billingEvent: cp.billingEvent, adChannelType: cp.adChannelType,
-		status: cp.status ?? 'ENABLED',
-	};
-}
+const listNegatives = async (org, campaignId) =>
+	(await v1Query(PATHS.negativeKeywords, ctxOf(org), { filters: [filter('campaignId', Number(campaignId)), filter('adGroupId', null, 'IS_NULL')] })).map(keywordRowV1);
+
 /**
  * @param {string} org
  * @param {import('./ads-plan.mjs').PlannedCampaign} cp
  * @param {string|number} adamId
  * @param {string} currency
- * @returns {Promise<Row|null|undefined>}
+ * @returns {Promise<Row|null>}
  */
 export const createCampaign = async (org, cp, adamId, currency) =>
-	one(await withPayload('campaign.json', campaignBody(cp, adamId, currency), (file) =>
-		ascMutate(['ads', 'campaigns', 'create', '--org', org], { file })));
+	one(await v1Write(WRITES.campaigns, { ...ctxOf(org), body: campaignBodyV1(cp, adamId, currency) }));
 /**
  * @param {string} org
  * @param {Json} id
  * @param {import('./ads-plan.mjs').PlannedCampaign} cp
  * @param {string|number} adamId
  * @param {string} currency
- * @returns {Promise<AscPayload|null>}
+ * @returns {Promise<Json|null>}
  */
-export function updateCampaign(org, id, cp, adamId, currency) {
-	const { adamId: _a, supplySources: _s, billingEvent: _b, adChannelType: _c, startTime: _t, ...update } = campaignBody(cp, adamId, currency);
-	return withPayload('campaign.json', { campaign: update, clearGeoTargetingOnCountryOrRegionChange: false }, (file) =>
-		ascMutate(['ads', 'campaigns', 'update', '--campaign', String(id), '--org', org], { file }));
-}
-/**
- * @param {import('./ads-plan.mjs').AdGroupSpec} spec
- * @param {string} currency
- * @returns {{name: string, startTime: string, defaultBidAmount: {amount: string, currency: string}, pricingModel: string, automatedKeywordsOptIn: boolean, endTime?: string, status: string}}
- */
-function adGroupBody(spec, currency) {
-	return {
-		name: spec.name,
-		startTime: new Date().toISOString().replace(/\.\d+Z$/, '.000Z'),
-		defaultBidAmount: amountOf(spec.defaultBidAmount, currency),
-		pricingModel: 'CPC', automatedKeywordsOptIn: Boolean(spec.automatedKeywordsOptIn),
-		...(spec.endTime ? { endTime: spec.endTime } : {}),
-		status: spec.status ?? 'ENABLED',
-	};
-}
-/**
- * @param {string} org
- * @param {string} campaignId
- * @param {import('./ads-plan.mjs').AdGroupSpec} spec
- * @param {string} currency
- * @returns {Promise<Row|null|undefined>}
- */
-export const createAdGroup = async (org, campaignId, spec, currency) =>
-	one(await withPayload('ad-group.json', adGroupBody(spec, currency), (file) =>
-		ascMutate(['ads', 'ad-groups', 'create', '--campaign', campaignId, '--org', org], { file })));
-/**
- * @param {string} org
- * @param {string} campaignId
- * @param {Json} id
- * @param {import('./ads-plan.mjs').AdGroupSpec} spec
- * @param {string} currency
- * @returns {Promise<AscPayload|null>}
- */
-export function updateAdGroup(org, campaignId, id, spec, currency) {
-	const { startTime: _t, ...update } = adGroupBody(spec, currency);
-	return withPayload('ad-group.json', update, (file) =>
-		ascMutate(['ads', 'ad-groups', 'update', '--campaign', campaignId, '--ad-group', String(id), '--org', org], { file }));
-}
-/**
- * @param {string} org
- * @param {string} campaignId
- * @param {Json} id
- * @returns {Promise<AscPayload|null>}
- */
-export const pauseAdGroup = (org, campaignId, id) =>
-	withPayload('ad-group.json', { status: 'PAUSED' }, (file) =>
-		ascMutate(['ads', 'ad-groups', 'update', '--campaign', campaignId, '--ad-group', String(id), '--org', org], { file }));
+export const updateCampaign = (org, id, cp, adamId, currency) =>
+	v1Write(`${WRITES.campaigns}/${String(id)}`, { ...ctxOf(org), method: 'PUT', body: campaignUpdateV1(cp, adamId, currency) });
 
 /**
- * @param {string} verb
- * @param {string} campaignId
- * @param {string} adGroupId
+ * Create an ad group, and — unless the plan binds a Custom Product Page to it —
+ * the default-product-page ad it needs to serve. v5 served the default page
+ * implicitly; v1 serves nothing from an ad group without an ad.
  * @param {string} org
- * @returns {string[]}
+ * @param {string} campaignId
+ * @param {import('./ads-plan.mjs').AdGroupSpec & {productPage?: Json}} spec
+ * @param {string} currency
+ * @returns {Promise<Row|null>}
  */
-const keywordArgs = (verb, campaignId, adGroupId, org) =>
-	['ads', 'targeting-keywords', verb, '--campaign', campaignId, '--ad-group', adGroupId, '--org', org];
+export async function createAdGroup(org, campaignId, spec, currency) {
+	const created = one(await v1Write(WRITES.adGroups, { ...ctxOf(org), body: adGroupBodyV1(spec, currency, campaignId) }));
+	if (created?.id && !spec.productPage) await ensureDefaultAd(org, campaignId, String(created.id), spec.name);
+	return created;
+}
 /**
  * @param {string} org
- * @param {string} campaignId
+ * @param {string} _campaignId
+ * @param {Json} id
+ * @param {import('./ads-plan.mjs').AdGroupSpec} spec
+ * @param {string} currency
+ * @returns {Promise<Json|null>}
+ */
+export const updateAdGroup = (org, _campaignId, id, spec, currency) =>
+	v1Write(`${WRITES.adGroups}/${String(id)}`, { ...ctxOf(org), method: 'PUT', body: adGroupUpdateV1(spec, currency) });
+/**
+ * @param {string} org
+ * @param {string} _campaignId
+ * @param {Json} id
+ * @returns {Promise<Json|null>}
+ */
+export const pauseAdGroup = (org, _campaignId, id) =>
+	v1Write(`${WRITES.adGroups}/${String(id)}`, { ...ctxOf(org), method: 'PUT', body: { status: 'PAUSED' } });
+
+/**
+ * @param {string} org
+ * @param {string} _campaignId
  * @param {string} adGroupId
  * @param {KeywordInput[]} list
  * @param {string} currency
  * @returns {Promise<Row[]>}
  */
-export const createKeywords = async (org, campaignId, adGroupId, list, currency) =>
-	asRows(await withPayload('keywords.json',
-		list.map((k) => ({ text: k.text, matchType: k.matchType, bidAmount: amountOf(k.bid ?? k.bidAmount, currency) })),
-		(file) => ascMutate(keywordArgs('create-bulk', campaignId, adGroupId, org), { file })));
+export const createKeywords = async (org, _campaignId, adGroupId, list, currency) =>
+	(await v1Bulk(WRITES.keywordsCreate, list.map((k) => keywordBodyV1({ text: k.text, matchType: k.matchType, bid: k.bid ?? k.bidAmount ?? 0 }, Number(adGroupId), currency)), ctxOf(org))).map(keywordRowV1);
 /**
  * @param {string} org
- * @param {string} campaignId
- * @param {string} adGroupId
+ * @param {string} _campaignId
+ * @param {string} _adGroupId
  * @param {KeywordInput[]} list
  * @param {string} [currency]
- * @returns {Promise<AscPayload|null>}
+ * @returns {Promise<Row[]>}
  */
-export const updateKeywords = (org, campaignId, adGroupId, list, currency) =>
-	withPayload('keywords.json',
-		list.map((k) => ({
-			id: k.id,
-			...(k.bid === undefined && k.bidAmount === undefined ? {} : { bidAmount: amountOf(k.bid ?? k.bidAmount, currency) }),
-			status: k.status ?? 'ACTIVE',
-		})),
-		(file) => ascMutate(keywordArgs('update-bulk', campaignId, adGroupId, org), { file }));
+export const updateKeywords = async (org, _campaignId, _adGroupId, list, currency = 'USD') =>
+	v1Bulk(WRITES.keywordsUpdate, list.map((k) => keywordBodyV1({ id: k.id, bid: k.bid ?? k.bidAmount, status: k.status ?? 'ACTIVE' }, null, currency)), ctxOf(org));
 /**
  * @param {string} org
  * @param {string} campaignId
  * @param {string} adGroupId
  * @param {Json[]} ids
- * @returns {Promise<AscPayload|null>}
+ * @returns {Promise<Row[]>}
  */
 export const pauseKeywords = (org, campaignId, adGroupId, ids) =>
 	updateKeywords(org, campaignId, adGroupId, ids.map((id) => ({ id, status: 'PAUSED' })));
@@ -475,43 +345,109 @@ export async function ensureNegatives(org, campaignId, wanted) {
 	const have = await listNegatives(org, campaignId);
 	const missing = wanted.filter((k) => !have.some((h) => h.text === k.text && h.matchType === k.matchType));
 	if (!missing.length) return 0;
-	await withPayload('negative-keywords.json',
-		missing.map((k) => ({ text: k.text, matchType: k.matchType })),
-		(file) => ascMutate(['ads', 'campaign-negative-keywords', 'create-bulk', '--campaign', campaignId, '--org', org], { file }));
+	await v1Bulk(WRITES.negativesCreate, missing.map((k) => negativeBodyV1(k, campaignId)), ctxOf(org));
 	return missing.length;
 }
+
+/** @param {Row} c @returns {Row} */
+const destParams = (c) => asRow(asRow(c.destination).parameters);
+
 /**
- * Point an ad group's single CPP-backed ad at the product page `page` names.
+ * The creative a destination needs, reused when one exists — creatives are
+ * account-wide, so one default-page creative serves every ad group.
  * @param {string} org
  * @param {string|number} adamId
+ * @param {{name: Json, productPageId?: Json}} want
+ * @param {{creatives?: Row[]}} cache
+ * @returns {Promise<string|null>} null under `--dry-run`
+ */
+async function ensureCreative(org, adamId, { name, productPageId }, cache) {
+	cache.creatives ??= (await v1Query(PATHS.creatives, ctxOf(org))).map(asRow);
+	const type = productPageId ? 'CUSTOM_PRODUCT_PAGE' : 'DEFAULT_PRODUCT_PAGE';
+	const hit = cache.creatives.find((c) => c.creativeType === type && c.deleted !== true && String(destParams(c).adamId ?? '') === String(adamId)
+		&& String(destParams(c).productPageId ?? '') === String(productPageId ?? ''));
+	if (hit?.id) return String(hit.id);
+	const made = one(await v1Write(WRITES.creatives, { ...ctxOf(org), body: creativeBodyV1(name, adamId, productPageId) }));
+	if (!made?.id) return null;
+	cache.creatives.push(made);
+	return String(made.id);
+}
+
+/**
+ * Make `creativeId` the ad group's one enabled ad. Apple allows a single
+ * enabled ad per ad group, so any other enabled ad is paused first; an ad's
+ * creative is immutable, so a different page means a different ad.
+ * @param {string} org
+ * @param {string} adGroupId
+ * @param {string} creativeId
+ * @param {string} name
+ * @returns {Promise<void>}
+ */
+async function ensureOnlyAd(org, adGroupId, creativeId, name) {
+	const ads = (await v1Query(PATHS.ads, ctxOf(org), { filters: [filter('adGroupId', Number(adGroupId))] })).map(asRow);
+	const mine = ads.find((a) => String(a.creativeId ?? '') === creativeId && a.deleted !== true) ?? null;
+	for (const a of ads)
+		if (a !== mine && a.status === 'ENABLED' && a.deleted !== true) {
+			note(`pausing ad ${String(a.id)} "${String(a.name ?? '')}" — one enabled ad per ad group`);
+			await v1Write(`${WRITES.ads}/${String(a.id)}`, { ...ctxOf(org), method: 'PUT', body: { status: 'PAUSED' } });
+		}
+	if (mine?.status === 'ENABLED') return;
+	if (mine) await v1Write(`${WRITES.ads}/${String(mine.id)}`, { ...ctxOf(org), method: 'PUT', body: { status: 'ENABLED' } });
+	else await v1Write(WRITES.ads, { ...ctxOf(org), body: { name, adGroupId: Number(adGroupId), creativeId: Number(creativeId), status: 'ENABLED' } });
+}
+
+/**
+ * The default-product-page ad a fresh ad group needs. The app is read off the
+ * campaign, whose `promotedObjectId` is the adamId and cannot change.
+ * @param {string} org
  * @param {string} campaignId
  * @param {string} adGroupId
+ * @param {Json} groupName
+ * @returns {Promise<void>}
+ */
+async function ensureDefaultAd(org, campaignId, adGroupId, groupName) {
+	const campaign = asRow(rowsOfV1(await v1Request(`${WRITES.campaigns}/${campaignId}`, ctxOf(org)))[0]);
+	const adamId = campaign.promotedObjectId;
+	if (!adamId) {
+		warn(`campaign ${campaignId} names no app — ad group ${adGroupId} has no ad and will not serve until one is added`);
+		return;
+	}
+	const creativeId = await ensureCreative(org, String(adamId), { name: `${String(adamId)} · default product page` }, {});
+	if (creativeId) await ensureOnlyAd(org, adGroupId, creativeId, `${String(groupName)} · default`);
+}
+
+/**
+ * Point an ad group's single enabled ad at the Custom Product Page `page` names.
+ * @param {string} org
+ * @param {string|number} adamId
+ * @param {string} _campaignId
+ * @param {string} adGroupId
  * @param {{name: Json, slug: string}} page
- * @param {{pages?: Row[]}} cache
+ * @param {{pages?: Row[], creatives?: Row[]}} cache
  * @returns {Promise<boolean>}
  */
-export async function bindProductPage(org, adamId, campaignId, adGroupId, page, cache) {
-	cache.pages ??= asRows(await asc(['ads', 'product-pages', 'list', '--adam-id', String(adamId), '--org', org], { fallback: [] }));
+export async function bindProductPage(org, adamId, _campaignId, adGroupId, page, cache) {
+	cache.pages ??= (await v1Query(PATHS.productPages, ctxOf(org), { filters: [filter('adamId', Number(adamId))] })).map(asRow);
 	const live = cache.pages.find((p) => p.name === page.name);
-	if (!live) {
+	if (!live?.id) {
 		warn(`product page "${page.name}" is not in Apple Ads yet — \`ship meta cpp apply ${page.slug}\`, then re-run sync`);
 		return false;
 	}
-	const productPageId = live.productPageId ?? live.id ?? null;
 	const name = `${page.name} · CPP`;
-	const body = { name, productPageId, creativeType: 'CUSTOM_PRODUCT_PAGE', status: 'ENABLED' };
-	const have = asRows(await asc(['ads', 'ads', 'list', '--campaign', campaignId, '--ad-group', adGroupId, '--org', org], { fallback: [] }));
-	const found = byName(have, name);
-	if (found && String(found.productPageId ?? '') === String(productPageId)) return true;
-	const args = found
-		? ['ads', 'ads', 'update', '--campaign', campaignId, '--ad-group', adGroupId, '--ad', String(found.id), '--org', org]
-		: ['ads', 'ads', 'create', '--campaign', campaignId, '--ad-group', adGroupId, '--org', org];
-	await withPayload('ad.json', body, (file) => ascMutate(args, { file }));
+	const creativeId = await ensureCreative(org, adamId, { name, productPageId: live.id }, cache);
+	if (creativeId) await ensureOnlyAd(org, adGroupId, creativeId, name);
 	return true;
 }
+
+/**
+ * @param {{id: string|null}} target
+ * @param {Json} id
+ */
+const sameId = (target, id) => id !== null && id !== undefined && String(target.id) === String(id);
+
 /**
  * Read the whole account: campaigns with their ad groups, keywords, negatives
- * and, when `performance`, the flattened metrics for each level.
+ * and, when `performance`, the flattened metrics for each level, joined by id.
  * @param {string} org
  * @param {{performance?: boolean, from?: string, to?: string}} [opts]
  * @returns {Promise<{campaigns: SnapshotCampaign[]}>}
@@ -533,31 +469,16 @@ export async function readAccount(org, { performance = true, from, to } = {}) {
 		}
 		campaigns.push(cp);
 	}
-	if (!performance) return { campaigns };
-	/**
-	 * @param {string} level
-	 * @param {string} [key]
-	 */
-	const attach = async (level, key) => {
-		const rowsOut = await pullReport(org, level, { from: from ?? '', to: to ?? '' }).catch(() => []);
-		for (const r of rowsOut) {
-			for (const cp of campaigns) {
-				if (level === 'campaign') {
-					if (String(cp.id) === String(r.campaignId ?? '')) cp.performance = r;
-					continue;
-				}
-				for (const g of cp.adGroups) {
-					if (level === 'ad-group' && g.name === r.name) g.performance = r;
-					if (level === 'keyword')
-						for (const k of g.keywords)
-							if (`${k.text} ${k.matchType}` === r.name) k.performance = r;
-				}
-			}
+	if (!performance || !campaigns.length) return { campaigns };
+	/** @param {string} level @returns {Promise<MetricRow[]>} */
+	const pull = (level) => pullReport(org, level, { from, to }).catch(() => []);
+	const [cps, groups, kws] = [await pull('campaign'), await pull('ad-group'), await pull('keyword')];
+	for (const cp of campaigns) {
+		cp.performance = cps.find((r) => sameId(cp, r.campaignId)) ?? cp.performance;
+		for (const g of cp.adGroups) {
+			g.performance = groups.find((r) => sameId(g, r.adGroupId)) ?? g.performance;
+			for (const k of g.keywords) k.performance = kws.find((r) => sameId(k, r.keywordId)) ?? k.performance;
 		}
-		return key;
-	};
-	await attach('campaign');
-	await attach('ad-group');
-	await attach('keyword');
+	}
 	return { campaigns };
 }

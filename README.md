@@ -389,7 +389,7 @@ for credentials.
 | --- | --- | --- |
 | `revenuecat` | products, entitlements, offerings, paywalls, revenue | hosted, key from `~/.omp/revenuecat.key` |
 | `astro` | keyword rank over time, popularity/difficulty, competitor keywords | **macOS app**; reach it over an SSH tunnel |
-| `apple-ads` | campaigns, ad groups, bids, search-term reports | 74 tools over Campaign Management API v5 — [sunsets 2027-01-26](docs/apple-ads-platform-api.md) |
+| `apple-ads` | campaigns, ad groups, bids, search-term reports | 74 tools over Campaign Management API v5, which [stops working 2027-01-26](docs/apple-ads-platform-api.md); `ship ads` itself is on the Platform API v1 |
 
 **MCP is for conversation. The CLI is for determinism.** They hit the same APIs.
 Don't automate through MCP; don't explore through CI.

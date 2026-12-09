@@ -474,6 +474,42 @@ export function renderPlan(p, { renderedAt = null } = {}) {
 	return L.join('\n');
 }
 /**
+ * A search-term row's totals: v1's `totalMetrics`, v5's `total` or first
+ * granularity bucket, else the row itself.
+ * @param {JsonObject} row @param {JsonObject} m @returns {JsonObject}
+ */
+const termTotals = (row, m) => asObj(row.totalMetrics ?? row.total ?? (Array.isArray(row.granularity) ? row.granularity[0] : undefined) ?? m);
+
+/**
+ * The keyword that matched: v1 nests it as an object, v5 flattened its text.
+ * @param {JsonObject} m @returns {{text: Json|null, matchType: Json|null}}
+ */
+function termKeyword(m) {
+	const kw = asObj(m.keyword), nested = typeof m.keyword === 'object' && m.keyword !== null;
+	return { text: nested ? (kw.text ?? null) : (m.keyword ?? null), matchType: m.matchType ?? kw.matchType ?? null };
+}
+
+/**
+ * One search-term report row, in either API's shape.
+ * @param {Json} r @returns {SearchTermRow}
+ */
+function searchTermRow(r) {
+	const row = asObj(r);
+	const m = asObj(row.metadata ?? row), t = termTotals(row, m), kw = termKeyword(m);
+	return {
+		term: String(m.searchTermText ?? m.searchTerm ?? m.text ?? '').trim().toLocaleLowerCase(),
+		keyword: kw.text, matchType: kw.matchType, source: m.searchTermSource ?? null,
+		campaignId: m.campaignId ?? null, campaignName: m.campaignName ?? null,
+		adGroupId: m.adGroupId ?? null, adGroupName: m.adGroupName ?? asObj(m.adGroup).name ?? null,
+		impressions: numOf(t.impressions), taps: numOf(t.taps),
+		// Taps that installed: the kill rule is a tap→install rate, and v1's
+		// totalInstalls adds view-through installs no search term earned.
+		installs: numOf(t.tapInstalls ?? t.installs ?? numOf(t.newDownloads) + numOf(t.redownloads)),
+		spend: metric(t.localSpend), currency: asObj(t.localSpend).currency ?? 'USD',
+	};
+}
+
+/**
  * Flatten an Apple search-term report into the rows `decide`/`convertingTerms` read.
  * @param {Json|undefined} [payload]
  * @returns {SearchTermRow[]}
@@ -481,22 +517,9 @@ export function renderPlan(p, { renderedAt = null } = {}) {
 export function searchTermRows(payload) {
 	const body = asObj(payload);
 	const raw =
-		asObj(asObj(body.data).reportingDataResponse).row ?? asObj(body.reportingDataResponse).row ??
+		asObj(body.result).rows ?? asObj(asObj(body.data).reportingDataResponse).row ?? asObj(body.reportingDataResponse).row ??
 		(Array.isArray(body.rows) ? body.rows : rowsOf(payload, { allowSingle: false }));
-	return (Array.isArray(raw) ? raw : [])
-		.map((r) => {
-			const row = asObj(r);
-			const m = asObj(row.metadata ?? row), t = asObj(row.total ?? (Array.isArray(row.granularity) ? row.granularity[0] : undefined) ?? m);
-			return {
-				term: String(m.searchTermText ?? m.searchTerm ?? m.text ?? '').trim().toLocaleLowerCase(),
-				keyword: m.keyword ?? null, matchType: m.matchType ?? null, source: m.searchTermSource ?? null,
-				campaignId: m.campaignId ?? null, campaignName: m.campaignName ?? null,
-				adGroupId: m.adGroupId ?? null, adGroupName: m.adGroupName ?? null,
-				impressions: numOf(t.impressions), taps: numOf(t.taps),
-				installs: numOf(t.installs ?? numOf(t.newDownloads) + numOf(t.redownloads)),
-				spend: metric(t.localSpend), currency: asObj(t.localSpend).currency ?? 'USD',
-			};
-		})
+	return (Array.isArray(raw) ? raw : []).map(searchTermRow)
 		.filter((r) => r.term);
 }
 /**

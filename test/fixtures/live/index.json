@@ -13,8 +13,6 @@
 		"files": {
 			"auth-status.json": "asc auth status --output json",
 			"ads-auth-status.json": "asc ads auth status --output json",
-			"ads-acls.json": "asc ads acls --output json",
-			"ads-me.json": "asc ads me --output json",
 			"apps-list.json": "asc apps list --bundle-id com.example.smoke --limit 200 --output json",
 			"apps-view.json": "asc apps view --id 5033285499 --output json",
 			"app-tags-list.json": "asc app-tags list --app 5033285499 --output json",

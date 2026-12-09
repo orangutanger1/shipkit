@@ -189,7 +189,7 @@ export async function applyPlan({ org, adamId, currency, planned, account, plan$
 				const created = await createCampaign(org, cp, adamId, currency);
 				if (!created?.id)
 					throw new ShipError(`campaign create returned no id for "${cp.name}"`, {
-						hint: 'asc ads campaigns create emitted an unexpected payload — re-run with --verbose',
+						hint: 'Apple Ads answered POST /v1/campaigns without an id — re-run with --verbose',
 					});
 				campaignId = String(created.id);
 				tally.campaigns++;

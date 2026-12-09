@@ -6,8 +6,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	PATHS,
+	REPORTS,
 	V1_BASE,
+	WRITES,
 	adGroupBodyV1,
+	adGroupRowV1,
+	adGroupUpdateV1,
+	bulkBody,
+	bulkResults,
+	campaignRowV1,
 	amountV1,
 	campaignBodyV1,
 	campaignUpdateV1,
@@ -15,17 +22,23 @@ import {
 	errorTextV1,
 	filter,
 	keywordBodyV1,
+	keywordRowV1,
 	moneyOfV1,
+	negativeBodyV1,
 	normaliseAdGroupV1,
 	normaliseCampaignV1,
 	normaliseKeywordV1,
 	paginationOfV1,
 	queryAll,
 	queryBody,
+	reportBodyV1,
+	reportRowsV1,
 	rowsOfV1,
+	timeOutV1,
 	v1Time,
 } from '../src/lib/ads-v1.mjs';
-import { tokenFrom, v1Account, v1Error, v1Me, v1Query, v1Request } from '../src/lib/ads-http.mjs';
+import { forgetToken, tokenFrom, v1Account, v1Bulk, v1Error, v1Me, v1Query, v1Report, v1Request, v1Whoami, v1Write } from '../src/lib/ads-http.mjs';
+import { setDryRun } from '../src/exec.mjs';
 import { liveAdsV1 } from './fixtures/live.mjs';
 
 /** A campaign exactly as `POST /v1/campaigns/query` returned it. */
@@ -90,7 +103,7 @@ test('pagination is pageSize/offset — limit, size and maxResults are all refus
 	assert.deepEqual(queryBody({ pageSize: 2, offset: 4 }).pagination, { pageSize: 2, offset: 4 });
 	assert.equal('pagination' in queryBody(), false, 'an unpaged body carries no pagination block at all');
 	assert.deepEqual(queryBody({ filters: [filter('campaignId', 7)] }), { filters: [{ field: 'campaignId', operator: 'EQUALS', value: 7 }] });
-	assert.deepEqual(queryBody({ sorting: [{ field: 'name' }] }).sorting, [{ field: 'name', sortOrder: 'ASC' }]);
+	assert.deepEqual(queryBody({ sorting: [{ field: 'name' }] }).sorting, [{ field: 'name', order: 'ASC' }], 'v1 sorts by `order`; v5 said `sortOrder`');
 });
 
 test('paging walks by offset and stops on a short page', async () => {
@@ -170,11 +183,14 @@ test('a campaign promotes an object by id and type, and neither may be updated',
 	assert.deepEqual(update.dailyBudget, body.dailyBudget, 'what can change, still does');
 });
 
-test('an ad group bid moves into bidStrategy and pricingModel disappears', () => {
-	const body = adGroupBodyV1({ name: 'G', defaultBidAmount: 0.6 }, 'USD');
+test('an ad group bid moves into bidStrategy, and pricingModel is CPT and required', () => {
+	const body = adGroupBodyV1({ name: 'G', defaultBidAmount: 0.6 }, 'USD', '2144514548');
 	assert.deepEqual(body.bidStrategy, { bid: { amount: '0.60', currency: 'USD' }, bidStrategyGoal: 'TAP', bidStrategyType: 'MANUAL_CPT' });
-	assert.equal('pricingModel' in body, false, 'CPC is carried by the bid strategy now');
+	assert.equal(body.pricingModel, 'CPT', 'Apple\'s create reference: "The `pricingModel` field is also required"');
+	assert.equal(body.campaignId, 2144514548, 'the parent is a body field now, not a path segment');
 	assert.equal('defaultBidAmount' in body, false);
+	assert.match(String(body.startTime), /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}$/, 'an ad group starts now, written the way v1 reads times back');
+	assert.equal('campaignId' in adGroupBodyV1({ name: 'G', defaultBidAmount: 0.6 }, 'USD'), false);
 });
 
 test('a keyword bid is plain `bid`, and ACTIVE became ENABLED', () => {
@@ -355,4 +371,219 @@ test('a campaign with no id is skipped rather than queried with a null parent', 
 		fetch: okFetch({ result: [{ name: 'no id here' }], pagination: { pageSize: 100, offset: 0 } }),
 	});
 	assert.deepEqual(adGroups, []);
+});
+
+// ── the cutover: writes, bulk, reports ──────────────────────────────────────
+
+test('paths are spelled the way the live host routes them', () => {
+	assert.equal(PATHS.negativeKeywords, 'negative-keywords/query', '`negativekeywords/query` 503s — verified 2026-12-08');
+	assert.equal(WRITES.keywordsCreate, 'keywords/bulk-create');
+	assert.equal(WRITES.negativesCreate, 'negative-keywords/bulk-create');
+	assert.deepEqual(Object.keys(REPORTS), ['campaign', 'ad-group', 'keyword', 'search-term'], 'the levels `ship ads report --level` takes');
+	assert.equal(REPORTS['search-term'], 'reports/apps/searchterms/query');
+});
+
+test('a write time is UTC with milliseconds and no zone, as v1 reads them back', () => {
+	assert.equal(timeOutV1('2026-09-01T07:00:00Z'), '2026-09-01T07:00:00.000');
+	assert.equal(timeOutV1('2026-09-01'), '2026-09-01T00:00:00.000');
+	assert.equal(timeOutV1('not a date'), 'not a date', 'Apple, not this, names what is wrong with it');
+	assert.equal(timeOutV1(''), undefined);
+	assert.equal(timeOutV1(null), undefined);
+});
+
+test('a campaign create carries the manual-CPT bid strategy Apple requires', () => {
+	const body = campaignBodyV1({ name: 'X', dailyBudget: 3, countriesOrRegions: ['US'], startTime: '2026-09-01T00:00:00Z', endTime: '2026-10-01T00:00:00Z' }, 1, 'USD');
+	assert.deepEqual(body.bidStrategy, { bidStrategyType: 'MANUAL_CPT', bidStrategyGoal: 'TAP' });
+	assert.equal(body.startTime, '2026-09-01T00:00:00.000');
+	assert.equal(body.endTime, '2026-10-01T00:00:00.000');
+});
+
+test('a campaign update leaves placement and bid strategy alone, and changes geo', () => {
+	const update = campaignUpdateV1({ name: 'X', dailyBudget: 3, countriesOrRegions: ['US', 'GB'], supplySources: ['APPSTORE_TODAY_TAB'] }, 1, 'USD');
+	assert.deepEqual(update.targeting, { countryOrRegion: { include: ['US', 'GB'] } }, 'a narrowed placement cannot be widened again, so it is never sent');
+	assert.equal('bidStrategy' in update, false);
+	assert.deepEqual(campaignUpdateV1({ name: 'X', dailyBudget: 3 }, 1, 'USD').targeting, { countryOrRegion: { include: [] } });
+});
+
+test('an ad group update drops what is fixed at create', () => {
+	const update = adGroupUpdateV1({ name: 'G', defaultBidAmount: 0.6, endTime: '2026-10-01T00:00:00Z', status: 'PAUSED' }, 'USD');
+	for (const fixed of ['pricingModel', 'startTime', 'campaignId']) assert.equal(fixed in update, false, `${fixed} is set once`);
+	assert.equal(update.endTime, '2026-10-01T00:00:00.000');
+	assert.equal(update.status, 'PAUSED');
+});
+
+test('a negative is campaign-level: campaignId set, adGroupId omitted', () => {
+	assert.deepEqual(negativeBodyV1({ text: 'free', matchType: 'EXACT' }, '7'), { campaignId: 7, text: 'free', matchType: 'EXACT', status: 'ENABLED' });
+});
+
+test('a bulk body wraps each object with the correlation id its result echoes', () => {
+	assert.deepEqual(bulkBody([{ id: 1 }, { id: 2 }]), { items: [{ correlationId: 0, data: { id: 1 } }, { correlationId: 1, data: { id: 2 } }] });
+	assert.equal('allowPartialSuccess' in bulkBody([]), false, 'all-or-nothing: a half-applied plan is never reasoned about');
+});
+
+test('bulk results split what Apple made from what it refused, by correlation id', () => {
+	const { ok, failed } = bulkResults({ result: [
+		{ correlationId: 0, success: true, result: { id: 9, text: 'a' } },
+		{ correlationId: 1, success: false, errors: [{ messageCode: 'DUPLICATE', message: 'already there', field: 'text' }] },
+		{ correlationId: 2, success: false, error: { code: 'INVALID', details: [{ code: 'BAD', message: 'no', info: { field: 'bid' } }] } },
+		{ success: false },
+		{ id: 3 },
+	] });
+	assert.deepEqual(ok, [{ id: 9, text: 'a' }, { id: 3 }], 'an item with no wrapper is read as the object itself');
+	assert.deepEqual(failed, ['#1 request failed: DUPLICATE already there [text]', '#2 INVALID: BAD no [bid]', '#? request failed']);
+	assert.deepEqual(bulkResults(null), { ok: [], failed: [] });
+});
+
+test('a report body asks for totals over a window, newest spend first', () => {
+	const body = reportBodyV1({ from: '2026-01-01', to: '2026-01-31', filters: [filter('campaignId', '1')], offset: 1000, pageSize: 1000 });
+	assert.deepEqual(body, {
+		timeRange: { start: '2026-01-01', end: '2026-01-31', timeZone: 'ORTZ' },
+		filters: [{ field: 'campaignId', operator: 'EQUALS', value: '1' }],
+		sorting: [{ field: 'localSpend', order: 'DESC' }],
+		pagination: { offset: 1000, pageSize: 1000 },
+	});
+	assert.equal('granularity' in body.timeRange, false, 'no buckets: every row answers with totalMetrics');
+	const open = reportBodyV1({ now: new Date('2026-12-08T12:00:00Z') });
+	assert.deepEqual(open.timeRange, { start: '2026-11-09', end: '2026-12-08', timeZone: 'ORTZ' }, 'a missing window is the last 30 days');
+	assert.equal('filters' in open, false);
+	assert.equal(reportBodyV1({ to: '2026-03-30' }).timeRange.start, '2026-03-01');
+});
+
+test('report rows live under result.rows, not a bare result array', () => {
+	assert.deepEqual(reportRowsV1({ result: { rows: [{ metadata: {} }, 3] } }), [{ metadata: {} }, {}]);
+	assert.deepEqual(reportRowsV1({ result: {} }), [], 'an account with no spend answers an empty object');
+	assert.deepEqual(reportRowsV1(null), []);
+});
+
+test('v1 rows read through the field names the rest of shipkit already uses', () => {
+	const cp = campaignRowV1(CAMPAIGN);
+	assert.deepEqual(cp.dailyBudgetAmount, { amount: '1', currency: 'USD' }, 'Apple\'s amount string, untouched');
+	assert.deepEqual(cp.countriesOrRegions, ['US']);
+	assert.deepEqual(cp.supplySources, ['APPSTORE_SEARCH_RESULTS']);
+	assert.equal(cp.adamId, '6797103341');
+	assert.equal(cp.modificationTime, `${CAMPAIGN.modificationTime}Z`, 'the zone v1 leaves off is added');
+	assert.deepEqual(campaignRowV1({ dailyBudget: { amount: '2' } }).dailyBudgetAmount, { amount: '2' });
+	const bare = campaignRowV1(null);
+	assert.equal('dailyBudgetAmount' in bare, false);
+	assert.deepEqual([bare.countriesOrRegions, bare.supplySources, bare.adamId, bare.modificationTime], [[], [], null, null]);
+
+	assert.deepEqual(adGroupRowV1({ bidStrategy: { bid: { amount: '0.3', currency: 'USD' } } }).defaultBidAmount, { amount: '0.3', currency: 'USD' });
+	assert.equal(adGroupRowV1(undefined).defaultBidAmount, null);
+
+	const kw = keywordRowV1({ id: 1, status: 'ENABLED', bid: { amount: '0.3' } });
+	assert.equal(kw.status, 'ACTIVE', 'the status every synced plan already stamped, so a cutover is not a diff');
+	assert.deepEqual(kw.bidAmount, { amount: '0.3' });
+	assert.equal(keywordRowV1({ status: 'PAUSED' }).status, 'PAUSED');
+	assert.deepEqual([keywordRowV1({}).status, keywordRowV1({}).bidAmount], [null, null]);
+});
+
+/** A fetch that answers each request from `routes`, keyed `METHOD path`, and records it. */
+function router(routes) {
+	const seen = [];
+	const fetch = async (url, init = {}) => {
+		const key = `${init.method ?? 'GET'} ${String(url).slice(V1_BASE.length)}`;
+		seen.push({ key, body: init.body ? JSON.parse(init.body) : null, headers: init.headers });
+		const answer = typeof routes[key] === 'function' ? routes[key](seen.at(-1).body) : routes[key];
+		return new Response(JSON.stringify(answer ?? {}), { status: answer === undefined ? 404 : 200 });
+	};
+	return { fetch, seen, token: async () => 'tok' };
+}
+
+test('a write under --dry-run sends nothing and answers null', async () => {
+	const r = router({ 'POST campaigns': { result: { id: 1 } } });
+	setDryRun(true);
+	try {
+		assert.equal(await v1Write('campaigns', { ...r, adAccountId: 5, body: { name: 'x' } }), null);
+		assert.deepEqual(await v1Bulk('keywords/bulk-create', [{ text: 'a' }], { ...r, adAccountId: 5 }), []);
+	} finally {
+		setDryRun(false);
+	}
+	assert.equal(r.seen.length, 0);
+	assert.deepEqual(await v1Write('campaigns', { ...r, adAccountId: 5, body: { name: 'x' } }), { result: { id: 1 } });
+	assert.equal(r.seen[0].key, 'POST campaigns', 'a write is a POST unless it says otherwise');
+});
+
+test('a bulk write returns what Apple made, and throws naming every refusal', async () => {
+	const r = router({
+		'POST keywords/bulk-create': (body) => ({ result: body.items.map((i) => ({ correlationId: i.correlationId, success: true, result: { id: 10 + i.correlationId, ...i.data } })) }),
+		'POST keywords/bulk-update': { result: [{ correlationId: 0, success: false, errors: [{ messageCode: 'NOT_FOUND', message: 'gone' }] }] },
+	});
+	const made = await v1Bulk('keywords/bulk-create', [{ text: 'a' }, { text: 'b' }], { ...r, adAccountId: 5 });
+	assert.deepEqual(made.map((k) => k.id), [10, 11]);
+	await assert.rejects(() => v1Bulk('keywords/bulk-update', [{ id: 1 }], { ...r, adAccountId: 5 }), (err) => {
+		assert.match(err.message, /refused 1 of 1/);
+		assert.match(err.hint, /#0 request failed: NOT_FOUND gone/);
+		return true;
+	});
+	assert.deepEqual(await v1Bulk('keywords/bulk-create', [], { ...r, adAccountId: 5 }), [], 'nothing to send is no call');
+	assert.equal(r.seen.length, 2);
+});
+
+test('a report is paged by offset until a short page', async () => {
+	let served = 0;
+	const r = router({ 'POST reports/apps/campaigns/query': (body) => {
+		served++;
+		const n = body.pagination.offset === 0 ? 2 : 1;
+		return { result: { rows: Array.from({ length: n }, (_, i) => ({ metadata: { id: body.pagination.offset + i } })) } };
+	} });
+	const rows = await v1Report('reports/apps/campaigns/query', { ...r, adAccountId: 5 }, { from: '2026-01-01', to: '2026-01-02', pageSize: 2 });
+	assert.deepEqual(rows.map((x) => x.metadata.id), [0, 1, 2]);
+	assert.equal(served, 2);
+	assert.deepEqual(r.seen[1].body.pagination, { offset: 2, pageSize: 2 });
+	const capped = await v1Report('reports/apps/campaigns/query', { ...r, adAccountId: 5 }, { pageSize: 2, max: 2 });
+	assert.equal(capped.length, 2, '`max` stops the paging');
+});
+
+test('whoami reads /me and /acls with no ad account, in v5 field names', async () => {
+	const r = router({
+		'GET me': { result: { userId: 7, orgId: 40669820 } },
+		'GET acls': { result: { acls: [{ adAccount: { id: 123, name: 'AwayFinder', orgId: 40669820 }, roles: ['Admin'] }, {}] } },
+	});
+	const { me, orgs } = await v1Whoami(r);
+	assert.deepEqual(me, { userId: 7, parentOrgId: 40669820 });
+	assert.deepEqual(orgs, [
+		{ orgId: 123, orgName: 'AwayFinder', parentOrgId: 40669820, roleNames: ['Admin'] },
+		{ orgId: null, orgName: null, parentOrgId: null, roleNames: [] },
+	]);
+	assert.ok(r.seen.every((s) => !('X-AP-Context' in s.headers)), 'neither call sits under an ad account');
+
+	const empty = await v1Whoami(router({ 'GET me': { result: {} } }));
+	assert.deepEqual(empty, { me: { userId: null, parentOrgId: null }, orgs: [] }, 'a refused /acls is no accounts, not a crash');
+	assert.deepEqual(await v1Whoami(router({})), { me: null, orgs: [] });
+});
+
+test('a scoped call still needs an ad account; an unscoped one does not', async () => {
+	const r = router({ 'GET me': { result: {} } });
+	await assert.rejects(() => v1Request('me', { ...r, adAccountId: null }), /no Apple Ads ad account id/);
+	assert.ok(await v1Request('me', { ...r, adAccountId: null, unscoped: true }));
+});
+
+test('the default token is minted once and reused, and a 401 forgets it', async () => {
+	const { fakeBins, setBin, calls, resetCalls } = await import('./fixtures/cmd.mjs');
+	await fakeBins(['asc']);
+	setBin('asc', [['ads auth token', { out: { access_token: 'minted' } }]]);
+	forgetToken();
+	await resetCalls();
+	let status = 200;
+	const fetch = async (_url, init) => {
+		assert.equal(init.headers.Authorization, 'Bearer minted');
+		return new Response(JSON.stringify({ result: {} }), { status });
+	};
+	await v1Request('me', { adAccountId: 5, fetch });
+	await v1Request('me', { adAccountId: 5, fetch });
+	assert.equal((await calls()).length, 1, 'one asc spawn for two calls');
+	status = 401;
+	await assert.rejects(() => v1Request('me', { adAccountId: 5, fetch }), /refused the credentials/);
+	status = 200;
+	await v1Request('me', { adAccountId: 5, fetch });
+	assert.equal((await calls()).length, 2, 'a refused token is minted again');
+
+	forgetToken();
+	setBin('asc', [['ads auth token', { err: 'no profile\nrun asc ads auth login', code: 1 }]]);
+	await assert.rejects(() => v1Request('me', { adAccountId: 5, fetch }), (err) => {
+		assert.match(err.message, /could not get an Apple Ads access token/);
+		assert.match(err.hint, /run asc ads auth login/);
+		return true;
+	});
+	forgetToken();
 });

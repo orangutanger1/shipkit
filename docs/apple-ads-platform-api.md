@@ -1,11 +1,54 @@
 # Apple Ads Platform API v1 — migration and backlog
 
-Source: [Apple Ads Platform API Preview Release Notes](https://ads.apple.com/adsdam/app-store/us/en_us/documents/api-preview-guide.pdf), July 2026.
+Sources: [Apple Ads Platform API Preview Release Notes](https://ads.apple.com/adsdam/app-store/us/en_us/documents/api-preview-guide.pdf), July 2026;
+the [Apple Ads Platform API reference](https://developer.apple.com/documentation/apple-ads-platform-api), read 2026-12-08.
 
-Two separate things live in here. The **migration** is not optional and has a date
-on it. The **backlog** is new capability worth taking once a client exists.
+Two separate things live in here. The **migration** had a date on it and is
+**done** (2026-12-08). The **backlog** is new capability worth taking now that
+a client exists.
 
-## Status
+## Cutover — done 2026-12-08
+
+Every `ship ads` subcommand, `ship status`'s ads section and `ship portfolio`'s
+spend probe now talk to v1 directly. `asc` is still used for exactly two
+things, neither of which is a v5 API call: storing the credentials
+(`asc ads auth login/status`) and minting the bearer token
+(`asc ads auth token`). Nothing in shipkit calls a v5 endpoint any more.
+
+| Where | v1 call |
+| --- | --- |
+| `lib/ads-client.mjs` lists | `POST campaigns/query`, `adgroups/query` (filter `campaignId`), `keywords/query` (filter `adGroupId`), `negative-keywords/query` (`campaignId` + `adGroupId IS_NULL`) |
+| campaign / ad group writes | `POST campaigns`, `PUT campaigns/{id}`, `POST adgroups`, `PUT adgroups/{id}` |
+| keyword writes | `POST keywords/bulk-create`, `keywords/bulk-update`, `negative-keywords/bulk-create` — all-or-nothing, per-item results checked |
+| product-page binding | `POST product-pages/query` → find-or-create a `CUSTOM_PRODUCT_PAGE` creative → `ads/query` → pause any other enabled ad → create or re-enable the ad |
+| reports | `POST reports/apps/{campaigns,adgroups,keywords,searchterms}/query` |
+| `ship ads status` | `GET me`, `GET acls` (no `X-AP-Context`) |
+
+Things the cutover had to add that v5 did implicitly:
+
+- **A new ad group gets a default-product-page ad.** v1 serves nothing from an
+  ad group without an ad (Apple's journey guide: "Create a Creative and an
+  Ad"). `createAdGroup` reuses the account's `DEFAULT_PRODUCT_PAGE` creative for
+  the app, or makes one, then creates the ad. Skipped when the plan binds a CPP.
+- **One enabled ad per ad group.** Binding a CPP pauses the ad group's other
+  enabled ads first; an ad's creative is immutable, so a new page is a new ad.
+- **Keyword status reads as `ACTIVE`.** v1 says `ENABLED`; every synced plan on
+  disk stamped `ACTIVE`. Reads are mapped back so the first post-cutover sync is
+  not a diff on every keyword; writes map `ACTIVE` → `ENABLED`.
+- **The token is reused for 20 minutes** instead of spawning `asc` per call; a
+  401 forgets it.
+
+Behaviour changes worth knowing:
+
+- `ship ads mine` counts a search term's installs as **`tapInstalls`**. v1's
+  `totalInstalls` adds view-through installs, which no search term earned, and
+  the kill rule is a tap→install rate.
+- Every report is asked in **`ORTZ`** (the account's timezone) — the
+  search-term report accepts nothing else. v5 `mine` asked in UTC.
+- `readAccount` joins report rows to objects **by id**, not by name, so a
+  renamed ad group keeps its numbers.
+
+## Status (September probe)
 
 Verified live against a real ad account (org 23259140) on 2026-09-03, read-only.
 Everything in the table below is an observed response, not a reading of the PDF —
@@ -18,7 +61,7 @@ the preview guide is wrong or incomplete in four places and they are marked.
 | `X-AP-Context` accepts either spelling | `adAccountId=<id>` and `orgId=<id>` both returned `200`. The ad account id **is** the old org id. |
 | `asc` 2.5.0 cannot reach v1 at all | `--path v1/me` → `Error: --path must start with v5/`; a full `https://api.ads.apple.com/...` URL → `Error: --path must be an Apple Ads v5 URL`. The raw passthrough is genuinely closed. |
 | Campaign Management API v5 sunsets | **2027-01-26** |
-| **The performance-report endpoint was not found** | `reports/*` is routed but every v1 path under it 404s into the *legacy* envelope. Blocks `pullReport`, and therefore `ads report`, `ads mine`, `ads snapshot` and `ship status ads`. **A full cutover is impossible until this is known.** |
+| ~~The performance-report endpoint was not found~~ | Published since: `POST /v1/reports/apps/{campaigns,adgroups,keywords,searchterms}/query`. Verified live 2026-12-08 — see [the report grammar](#reports--verified-2026-12-08). |
 
 ### Reading the two error envelopes
 
@@ -88,7 +131,55 @@ put two scales in one column. This is why the command is N calls, not fewer.
 Concurrency is fine: fifteen parallel calls answered in 929ms, against ~620ms
 each serially. `collectPopularity` runs batches of five.
 
-## Migration — required before 2027-01-26
+## Reports — verified 2026-12-08
+
+```jsonc
+// POST https://api.ads.apple.com/v1/reports/apps/keywords/query
+{
+  "timeRange":  { "start": "2026-08-20", "end": "2026-10-15", "timeZone": "ORTZ" },
+  "filters":    [{ "field": "campaignId", "operator": "EQUALS", "value": "2144514548" }],
+  "sorting":    [{ "field": "localSpend", "order": "DESC" }],
+  "pagination": { "offset": 0, "pageSize": 1000 }
+}
+// → { "result": { "rows": [ { "metadata": {…}, "totalMetrics": {…} } ] },
+//     "pagination": { "offset": 0, "pageSize": 2, "totalCount": 3 } }
+```
+
+| Rule | Evidence |
+| --- | --- |
+| rows are `result.rows`, **not** a bare `result` array like `/query` | live; an account with no spend in the window answers `"result": {}` |
+| each row is `{metadata, totalMetrics}` (+ `insights` on keywords) | live. No `granularity` in the request → no `granularMetrics`, totals only |
+| every level but campaign **requires** `campaignId EQUALS` | keywords without one → `INVALID_VALUE_FIELD campaignId filter is required for KEYWORD reports when promotedObjectType is APPS` |
+| `campaignId` value may be a string or a number | both returned 200 |
+| campaign/ad-group metadata names the object `id`/`name`; keywords `id`/`text`/`matchType`/`adGroupId`; search terms nest `keyword: {…}` and `adGroup: {name}` | live |
+| `searchTermText` is `null` on `searchTermSource: TARGETED` rows | live — they are dropped as nothing to mine |
+| metrics: `localSpend {amount, currency}` (amount a string), `impressions`, `taps`, `ttr`, `cpt`, `tapInstalls`, `totalInstalls` (= tap + view), `viewInstalls`, `tapNewDownloads`, … | live |
+| `sorting` items are `{field, order}` — not v5's `sortOrder` | Apple's reference examples |
+| search-term reports: `ORTZ` only, no `HOURLY`, hide terms under 10 impressions/day | Apple's reference |
+
+Times inside report metadata are in the account's zone (`startTime
+2026-08-23T00:00:00.000` for a campaign `/query` reports as `07:00` UTC).
+
+## Write grammar — from Apple's reference, 2026-12-08
+
+Not probed live: a probe would spend or change a real account. Each is pinned
+in `test/fixtures/apple-ads.mjs` and the ads tests.
+
+| Call | Body |
+| --- | --- |
+| `POST /v1/campaigns` | `{name, promotedObjectId, promotedObjectType: APPSTORE_APP, dailyBudget: {value: {amount, currency}}, targeting: {countryOrRegion: {include}, supplyPlacement: {include}}, bidStrategy: {bidStrategyType: MANUAL_CPT, bidStrategyGoal: TAP}, billingEvent: TAPS, startTime?, endTime?, status}` — `bidStrategy` type and goal are **required** |
+| `PUT /v1/campaigns/{id}` | only the fields to change; promoted object is immutable. shipkit sends name, budget, geo, status, endTime — never placement (a narrowed Maps placement cannot be widened) |
+| `POST /v1/adgroups` | `{name, campaignId, pricingModel: CPT, bidStrategy: {bid, bidStrategyType: MANUAL_CPT, bidStrategyGoal: TAP}, startTime, …}` — **`pricingModel` is required**, contradicting the September note that it was gone |
+| `PUT /v1/adgroups/{id}` | partial; `{status: PAUSED}` pauses |
+| `POST /v1/keywords/bulk-create` | `{items: [{correlationId, data: {adGroupId, text, matchType, bid}}]}` → `{result: [{correlationId, operation, success, result}]}` |
+| `POST /v1/keywords/bulk-update` | `{items: [{correlationId, data: {id, bid?, status?}}]}` — only bid and status change |
+| `POST /v1/negative-keywords/bulk-create` | `{items: [{correlationId, data: {campaignId, text, matchType, status}}]}` — campaign-level: omit `adGroupId` |
+| `POST /v1/creatives` | `{name, creativeType, creativeSpec: {}, destination: {destinationType: APP_STORE_PRODUCT_PAGE, parameters: {adamId, productPageId?}}}` |
+| `POST /v1/ads` / `PUT /v1/ads/{id}` | `{name, adGroupId, creativeId, status}`; `adGroupId` and `creativeId` immutable |
+
+Write times are sent as v1 reads them back: UTC, `YYYY-MM-DDTHH:MM:SS.sss`, no zone.
+
+## Migration — the September map (kept for the evidence)
 
 ### Verified request grammar
 
@@ -131,7 +222,7 @@ other — see [its own section](#post-v1suggestionskeywordsquery--verified-gramm
 | `updateKeywords` | keyword `status: 'ACTIVE'` | `'ENABLED'` (same for negative keywords) |
 | `bindProductPage` | ad body carries `creativeType` + `productPageId` | create a **Creative** first, ad references `creativeId`. Live creative shape: `{creativeType: "DEFAULT_PRODUCT_PAGE", destination: {destinationType: "APP_STORE_PRODUCT_PAGE", parameters: {adamId}, url}}` |
 | `lib/cpp.mjs:15-17` | `/v5/apps/{adamId}/product-pages`, joined **by name** | `POST /v1/product-pages/query` returns a real `productPageId`; creatives take it in `destination.parameters` |
-| `reportRows`/`totalsOf` | `res.data.reportingDataResponse.row` | **unknown — endpoint not found.** Blocks the cutover. |
+| `reportRows`/`totalsOf` | `res.data.reportingDataResponse.row` | `result.rows[].{metadata, totalMetrics}` — see [Reports](#reports--verified-2026-12-08) |
 
 New fields worth reading that v5 never returned: `deleted`, `displayStatus`,
 `systemStatus`, `systemStatusLimitingReasons` (backlog 6), `paymentModel`,
@@ -142,11 +233,11 @@ Times come back as `2026-08-23T18:28:09.044` — **no trailing `Z`**, so
 Also deprecated: ad group `cpaCap` (we never emitted it) and lifetime budget.
 `automatedKeywordsOptIn` survives.
 
-Report-shape constraints from the preview guide, unverified because the endpoint
-is not reachable — treat as unconfirmed until it is:
+Report-shape constraints from the preview guide — now confirmed, see
+[Reports](#reports--verified-2026-12-08):
 
-- all report types except campaign-level require a `campaignId` filter;
-- ad-group-scoped keyword/search-term reports are gone as endpoints;
+- all report types except campaign-level require a `campaignId` filter (verified live);
+- ad-group-scoped keyword/search-term reports are gone as endpoints — narrow with an `adGroupId` filter instead;
 - search-term reports: ORTZ only, no `HOURLY`, restricted `groupBy`.
 
 ## Backlog — new capability, in the order worth taking
@@ -170,12 +261,11 @@ never used it; v1 is a single synchronous call and adds `FIRST_SLOT` alongside
 `ads.mjs:406` warning *"campaign(s) spent with zero installs"* can't distinguish
 losing the auction from never entering it.
 
-### 4. Bulk keyword writes in `ads sync`
+### 4. Bulk keyword writes in `ads sync` — **done** in the cutover
 
-`POST /v1/keywords/bulk-create|bulk-update|bulk-delete` and the negative-keyword
-equivalents, with a `correlationId` per item and `allowPartialSuccess`. Collapses
-the per-keyword loop at `ads.mjs:992-996` into one call per ad group, with per-item
-results instead of all-or-nothing.
+Keyword and negative writes go through `bulk-create`/`bulk-update` with a
+`correlationId` per item. `allowPartialSuccess` is deliberately left off: a
+refused item fails the batch, and the error names each refusal.
 
 ### 5. Search term popularity as a seed source
 

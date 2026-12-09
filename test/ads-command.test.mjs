@@ -1,12 +1,14 @@
 // `ship ads` end to end. Apple Ads is reached two ways and both are stubbed
-// here: `asc` (Campaign Management v5) is a fake binary on PATH, and the
-// Platform API v1 probe goes through globalThis.fetch. Nothing in this file
-// needs credentials, a network or a real org.
+// here: `asc` is a fake binary on PATH that holds the credentials and mints
+// the token, and every Apple Ads Platform API v1 call goes through
+// globalThis.fetch to the in-memory account in fixtures/apple-ads.mjs.
+// Nothing in this file needs credentials, a network or a real org.
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { calls, capture, fakeBins, fakeHome, inDir, json, repo, resetCalls, setBin, withFetch, writeFiles } from './fixtures/cmd.mjs';
+import { fakeAds, v1AdGroup, v1Campaign, v1Keyword, v1ReportRow } from './fixtures/apple-ads.mjs';
 
 await fakeHome();
 process.env.REVENUECAT_V2_KEY = 'test-key';
@@ -18,43 +20,53 @@ const { setDryRun } = await import('../src/exec.mjs');
 const ORG = '555';
 const CONFIG = { asc: { appId: 111, primaryLocale: 'en-US' }, ads: { orgId: ORG, subPrice: 9.99, targetCpi: 2, seedBid: 0.6 } };
 
-/** A campaign as `asc ads campaigns list` returns one. */
-const campaignRow = (id, name, extra = {}) => ({
-	id, name, status: 'ENABLED', servingStatus: 'RUNNING',
-	dailyBudgetAmount: { amount: '5.00', currency: 'USD' }, countriesOrRegions: ['US'],
-	modificationTime: '2026-01-01T00:00:00.000Z', ...extra,
-});
-
-/** The reporting envelope Apple wraps every preset report in. */
+/** The reporting envelope a v5 report file was saved in — `mine --file` still reads one. */
 const reportBody = (rows) => ({ data: { reportingDataResponse: { row: rows } } });
 const reportRow = (metadata, { spend = 10, taps = 20, installs = 5, impressions = 1000 } = {}) => ({
-	// `installs` and `totalInstalls` are both set: the report views read the
-	// former, the client's metric flattening the latter.
 	metadata, total: { localSpend: { amount: spend, currency: 'USD' }, taps, installs, totalInstalls: installs, impressions },
 });
 
-/** The healthy account: one campaign per plan role, each with an ad group. */
-function ascOk(rules = []) {
+/** The healthy account: one campaign per plan role, the first with an ad group. */
+const healthy = () => ({
+	campaigns: [v1Campaign(1, 'Demo · Exact'), v1Campaign(2, 'Demo · Discovery')],
+	adGroups: [v1AdGroup(10, 1, 'EX · core')],
+	keywords: [v1Keyword(100, 10, 'oil change reminder', 'EXACT')],
+	me: { userId: 7, orgId: 1 },
+	acls: [{ adAccount: { id: ORG, name: 'Demo Org', orgId: 1 }, roles: ['API Account Manager'] }],
+	reports: {
+		campaign: [v1ReportRow({ id: 1, name: 'Demo · Exact', status: 'ENABLED' })],
+		'ad-group': [v1ReportRow({ id: 10, campaignId: 1, name: 'EX · core' })],
+		keyword: [v1ReportRow({ id: 100, campaignId: 1, adGroupId: 10, text: 'oil change reminder', matchType: 'EXACT' })],
+		'search-term': [
+			v1ReportRow({ searchTermText: 'free oil change', campaignId: 1, adGroupId: 10 }, { spend: 20, taps: 40, installs: 0 }),
+			v1ReportRow({ searchTermText: 'free oil change', campaignId: 2, adGroupId: 20 }, { spend: 20, taps: 40, installs: 0 }),
+		],
+	},
+});
+
+/** The Apple Ads account every `ads()` call talks to; `ascOk` replaces it. */
+let apple = fakeAds(healthy());
+
+/**
+ * Credentials in place, and an account seeded from the healthy one with
+ * `seed`'s collections laid over it.
+ * @param {object} [seed]
+ * @param {[string, object][]} [rules] extra asc rules, ahead of the defaults
+ */
+function ascOk(seed = {}, rules = []) {
 	setBin('asc', [
 		...rules,
 		['ads auth status --output json', { out: { active: { org_id: ORG, profile: 'demo' } } }],
 		['ads auth status', { out: 'Active auth: demo\n' }],
 		['ads auth token', { out: { access_token: 'tok' } }],
-		['ads me', { out: { data: { userId: 7, parentOrgId: ORG } } }],
-		['ads acls', { out: { data: [{ orgId: ORG, orgName: 'Demo Org', currency: 'USD', roleNames: ['API Account Manager'] }] } }],
-		['ads campaigns list', { out: { data: [campaignRow(1, 'Demo · Exact'), campaignRow(2, 'Demo · Discovery')] } }],
-		['ads ad-groups list', { out: { data: [{ id: 10, name: 'EX · core', defaultBidAmount: { amount: '0.60', currency: 'USD' }, status: 'ENABLED', modificationTime: '2026-01-01T00:00:00.000Z' }] } }],
-		['ads targeting-keywords list', { out: { data: [{ id: 100, text: 'oil change reminder', matchType: 'EXACT', status: 'ACTIVE', bidAmount: { amount: '0.60', currency: 'USD' } }] } }],
-		['ads campaign-negative-keywords list', { out: { data: [] } }],
-		['ads reports search-terms', { out: reportBody([reportRow({ searchTermText: 'free oil change', campaignId: 1, adGroupId: 10 }, { spend: 20, taps: 40, installs: 0 })]) }],
-		['ads reports preset --level campaigns', { out: reportBody([reportRow({ campaignName: 'Demo · Exact', campaignId: 1, campaignStatus: 'ENABLED' })]) }],
-		['ads reports preset --level ad-groups', { out: reportBody([reportRow({ adGroupName: 'EX · core', adGroupId: 10 })]) }],
-		['ads reports preset --level keywords', { out: reportBody([reportRow({ keyword: 'oil change reminder', matchType: 'EXACT', keywordId: 100, adGroupId: 10 })]) }],
-		['ads reports preset --level search-terms', { out: reportBody([reportRow({ searchTermText: 'free oil change' })]) }],
-		['ads (campaigns|ad-groups|targeting-keywords|campaign-negative-keywords|ads) (create|update|create-bulk|update-bulk)', { out: { data: [{ id: 999 }] } }],
-		['ads product-pages list', { out: { data: [] } }],
 	]);
+	const base = healthy();
+	apple = fakeAds({ ...base, ...seed, reports: { ...base.reports, ...(seed.reports ?? {}) } });
+	return apple;
 }
+
+/** The v1 writes the last command made, as `METHOD path`. */
+const wrote = () => apple.writes().map((c) => `${c.method} ${c.path}`);
 
 /** RevenueCat says nothing useful unless a test wants it to. */
 const noRc = async (url) => json(String(url).includes('/projects') ? { items: [] } : {});
@@ -66,7 +78,10 @@ const noRc = async (url) => json(String(url).includes('/projects') ? { items: []
  */
 async function ads(args, { flags = {}, dir, fetch: handler = noRc } = {}) {
 	await resetCalls();
-	const { result, out } = await capture(() => inDir(dir ?? process.cwd(), () => withFetch(handler, () => run({ args, flags }))));
+	apple.calls.length = 0;
+	/** @param {string|URL} url @param {object} [init] */
+	const both = (url, init) => (apple.handles(url) ? apple.fetch(url, init) : handler(url, init));
+	const { result, out } = await capture(() => inDir(dir ?? process.cwd(), () => withFetch(both, () => run({ args, flags }))));
 	return { code: result, out };
 }
 
@@ -144,7 +159,7 @@ test('login validates that the private key is PKCS#8 before storing anything', a
 test('login passes the resolved key and org to asc, and reports the failure it exits with', async () => {
 	const dir = await planRepo({ 'key.p8': '-----BEGIN PRIVATE KEY-----\nx\n' });
 	const flags = { 'client-id': 'SEARCHADS.a', 'team-id': 'SEARCHADS.b', 'key-id': 'k', 'private-key': join(dir, 'key.p8') };
-	ascOk([['ads auth login', { out: '', code: 0 }]]);
+	ascOk({}, [['ads auth login', { out: '', code: 0 }]]);
 	const { code, out } = await ads(['login'], { flags, dir });
 	assert.equal(code, 0);
 	assert.match(out, /credentials stored/);
@@ -152,7 +167,7 @@ test('login passes the resolved key and org to asc, and reports the failure it e
 	assert.deepEqual(login.args.slice(-2), ['--org', ORG]);
 	assert.equal(login.args[4], 'Demo ads', 'the profile is named after the app when --name is not given');
 
-	ascOk([['ads auth login', { out: '', code: 3 }]]);
+	ascOk({}, [['ads auth login', { out: '', code: 3 }]]);
 	await assert.rejects(() => ads(['login'], { flags, dir }), /exited 3/);
 });
 
@@ -181,10 +196,10 @@ test('report defaults to campaign level over the last seven days', async () => {
 	ascOk();
 	const { out } = await ads(['report'], { dir: await planRepo() });
 	assert.match(out, /Demo · Exact/);
-	const preset = (await calls()).find((call) => call.args.includes('preset'));
-	const from = preset.args[preset.args.indexOf('--from') + 1];
-	const to = preset.args[preset.args.indexOf('--to') + 1];
-	assert.equal((Date.parse(to) - Date.parse(from)) / 86400000, 6, 'seven days inclusive');
+	const report = apple.calls.find((call) => call.path === 'reports/apps/campaigns/query');
+	const { start, end, timeZone } = report.body.timeRange;
+	assert.equal((Date.parse(end) - Date.parse(start)) / 86400000, 6, 'seven days inclusive');
+	assert.equal(timeZone, 'ORTZ');
 });
 
 test('report rejects a level Apple has no preset for', async () => {
@@ -197,9 +212,12 @@ test('a scoped report level is pulled per campaign, and --from/--to are honoured
 	ascOk();
 	const { out } = await ads(['report'], { flags: { level: 'keyword', from: '2026-01-01', to: '2026-01-31' }, dir: await planRepo() });
 	assert.match(out, /oil change reminder/);
-	const presets = (await calls()).filter((call) => call.args.includes('preset'));
-	assert.equal(presets.length, 2, 'one report per live campaign');
-	assert.ok(presets.every((call) => call.args.includes('2026-01-31')));
+	const reports = apple.calls.filter((call) => call.path === 'reports/apps/keywords/query');
+	assert.deepEqual(reports.map((call) => call.body.filters[0]), [
+		{ field: 'campaignId', operator: 'EQUALS', value: '1' },
+		{ field: 'campaignId', operator: 'EQUALS', value: '2' },
+	], 'one report per live campaign: Apple refuses a keyword report without one');
+	assert.ok(reports.every((call) => call.body.timeRange.end === '2026-01-31'));
 });
 
 test('report --json emits rows with the derived CPI and CVR', async () => {
@@ -212,25 +230,19 @@ test('report --json emits rows with the derived CPI and CVR', async () => {
 
 test('v1 probes the Platform API and reports the account it reaches', async () => {
 	ascOk();
-	const fetch = async (url) => {
-		const href = String(url);
-		if (href.includes('/me')) return json({ data: { me: { orgId: 555, userId: 7 } } });
-		if (href.includes('campaigns')) return json({ data: [{ id: 1, name: 'Demo · Exact', displayStatus: 'RUNNING', dailyBudget: { amount: '5' }, countriesOrRegions: ['US'] }] });
-		return json({ data: [] });
-	};
-	const { code, out } = await ads(['v1'], { dir: await planRepo(), fetch });
+	const { code, out } = await ads(['v1'], { dir: await planRepo() });
 	assert.equal(code, 0);
 	assert.match(out, /reachable/);
-	assert.match(out, /sunsets 2027-01-26/);
+	assert.match(out, /2 campaigns · 1 ad groups · 1 keywords/);
 });
 
 test('v1 that does not answer is reported, not thrown', async () => {
-	ascOk();
-	const fetch = async () => json({ errors: [{ message: 'not found' }] }, 503);
-	const { code, out } = await ads(['v1'], { dir: await planRepo(), fetch });
+	ascOk().state.fail.me = { status: 503, body: '<html>503</html>' };
+	const { code, out } = await ads(['v1'], { dir: await planRepo() });
 	assert.equal(code, 1);
 	assert.match(out, /v1/);
-	const { out: raw } = await ads(['v1'], { flags: { json: true }, dir: await planRepo(), fetch });
+	apple.state.fail.me = { status: 503, body: '<html>503</html>' };
+	const { out: raw } = await ads(['v1'], { flags: { json: true }, dir: await planRepo() });
 	assert.equal(JSON.parse(raw).ok, false);
 });
 
@@ -354,7 +366,7 @@ test('snapshot refuses before touching Apple when credentials are not configured
 });
 
 test('snapshot refuses when the active profile is a different org than ads.orgId', async () => {
-	ascOk([['ads auth status --output json', { out: { active: { org_id: '999', profile: 'other' } } }]]);
+	ascOk({}, [['ads auth status --output json', { out: { active: { org_id: '999', profile: 'other' } } }]]);
 	const dir = await planRepo();
 	await assert.rejects(() => ads(['snapshot'], { dir }), /active Apple Ads profile is org 999, but ads\.orgId is 555/);
 });
@@ -375,7 +387,7 @@ test('--force and --adopt contradict each other', async () => {
 });
 
 test('sync creates what the plan describes and records the Apple ids back into it', async () => {
-	ascOk([['ads campaigns list', { out: { data: [] } }]]);
+	ascOk({ campaigns: [], adGroups: [], keywords: [] });
 	const dir = await planRepo();
 	await ads(['plan'], { flags: { 'no-ltv-check': true }, dir });
 	const { code, out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
@@ -384,11 +396,23 @@ test('sync creates what the plan describes and records the Apple ids back into i
 	const doc = JSON.parse(await readFile(join(dir, 'aso', 'asa', 'campaign-plan.json'), 'utf8'));
 	assert.equal(doc.syncedOrg, ORG);
 	assert.ok(doc.syncedAt);
-	assert.equal(doc.campaigns[0].apple.id, '999');
+	assert.equal(doc.campaigns[0].apple.id, '900', 'the first id the account handed out');
+	const made = wrote();
+	assert.ok(made.includes('POST campaigns'));
+	assert.ok(made.includes('POST adgroups'));
+	assert.ok(made.includes('POST keywords/bulk-create'));
+	assert.ok(made.includes('POST ads'), 'v1 serves nothing from an ad group without an ad, so sync makes one');
+	const campaign = apple.calls.find((c) => c.method === 'POST' && c.path === 'campaigns').body;
+	assert.deepEqual(campaign.bidStrategy, { bidStrategyType: 'MANUAL_CPT', bidStrategyGoal: 'TAP' });
+	assert.equal(campaign.promotedObjectId, '111');
+	const group = apple.calls.find((c) => c.method === 'POST' && c.path === 'adgroups').body;
+	assert.equal(group.pricingModel, 'CPT');
+	assert.equal(group.campaignId, 900);
+	assert.equal(apple.state.creatives.length, 1, 'one default-page creative serves every ad group');
 });
 
 test('sync --dry-run issues no mutation at all', async () => {
-	ascOk([['ads campaigns list', { out: { data: [] } }]]);
+	ascOk({ campaigns: [] });
 	const dir = await planRepo();
 	await ads(['plan'], { flags: { 'no-ltv-check': true }, dir });
 	setDryRun(true);
@@ -396,14 +420,14 @@ test('sync --dry-run issues no mutation at all', async () => {
 		const { code, out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
 		assert.equal(code, 0);
 		assert.match(out, /dry-run: \d+ mutation\(s\) would be issued/);
-		assert.equal((await calls()).filter((call) => call.args.includes('create')).length, 0);
+		assert.deepEqual(wrote(), []);
 	} finally {
 		setDryRun(false);
 	}
 });
 
 test('a live campaign the plan does not know about blocks the sync until --prune says otherwise', async () => {
-	ascOk([['ads campaigns list', { out: { data: [campaignRow(7, 'Hand-made campaign')] } }]]);
+	ascOk({ campaigns: [v1Campaign(7, 'Hand-made campaign')] });
 	const dir = await planRepo();
 	await ads(['plan'], { flags: { 'no-ltv-check': true }, dir });
 	const { out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
@@ -432,6 +456,7 @@ test('mine pulls a report per campaign when no file is given, and --json carries
 	const { out } = await ads(['mine'], { flags: { json: true }, dir });
 	const artifact = JSON.parse(out);
 	assert.equal(artifact.rows, 2, 'one report per live campaign');
+	assert.equal(apple.calls.filter((c) => c.path === 'reports/apps/searchterms/query').length, 2);
 	assert.equal(artifact.org, ORG);
 	assert.ok(Array.isArray(artifact.negatives));
 });
@@ -441,7 +466,7 @@ test('mine --apply alone prints the evidence and exits 1 without pushing', async
 	const dir = await planRepo();
 	const { code } = await ads(['mine'], { flags: { apply: true }, dir });
 	assert.equal(code, 1, 'an unconfirmed apply is a refusal, not a success');
-	assert.equal((await calls()).filter((call) => call.args.includes('create-bulk')).length, 0);
+	assert.deepEqual(wrote(), []);
 });
 
 test('mine --apply --confirm pushes the negatives it decided on', async () => {
@@ -450,8 +475,9 @@ test('mine --apply --confirm pushes the negatives it decided on', async () => {
 	const { code, out } = await ads(['mine'], { flags: { apply: true, confirm: true }, dir });
 	assert.equal(code, 0);
 	assert.match(out, /negatives/);
-	const doc = JSON.parse(out.includes('{') ? '{}' : '{}');
-	assert.ok(doc);
+	const sent = apple.calls.filter((c) => c.path === 'negative-keywords/bulk-create');
+	assert.ok(sent.length, 'the wasteful term is negated');
+	assert.deepEqual(sent[0].body.items[0].data, { campaignId: 1, text: 'free oil change', matchType: 'EXACT', status: 'ENABLED' });
 });
 
 // ── sync against an account that already has the plan in it ──────────────────
@@ -482,11 +508,11 @@ const plannedDoc = ({ bid = 0.69, budget = 5.88, page } = {}) => ({
 });
 
 /** The live account the plan above describes. @param {{bid?: number, groups?: object[], modified?: string, budget?: number}} [opts] */
-const liveAccount = ({ bid = 0.69, groups, modified = '2026-01-01T00:00:00.000Z', budget = 5.88 } = {}) => [
-	['ads ad-groups list', { out: { data: groups ?? [{ id: 10, name: 'EX · oil change reminder', defaultBidAmount: { amount: bid.toFixed(2), currency: 'USD' }, automatedKeywordsOptIn: false, status: 'ENABLED', modificationTime: modified }] } }],
-	['ads targeting-keywords list', { out: { data: [{ id: 100, text: 'oil change reminder', matchType: 'EXACT', status: 'ACTIVE', bidAmount: { amount: bid.toFixed(2), currency: 'USD' }, modificationTime: modified }] } }],
-	['ads campaigns list', { out: { data: [campaignRow(1, NAME, { modificationTime: modified, dailyBudgetAmount: { amount: budget.toFixed(2), currency: 'USD' } })] } }],
-];
+const liveAccount = ({ bid = 0.69, groups, modified = '2026-01-01T00:00:00.000Z', budget = 5.88 } = {}) => ({
+	campaigns: [v1Campaign(1, NAME, { modificationTime: modified, dailyBudget: { value: { amount: budget.toFixed(2), currency: 'USD' } } })],
+	adGroups: groups ?? [v1AdGroup(10, 1, 'EX · oil change reminder', bid, { modificationTime: modified })],
+	keywords: [v1Keyword(100, 10, 'oil change reminder', 'EXACT', bid, { modificationTime: modified })],
+});
 
 const syncRepo = (doc) => planRepo({ 'aso/asa/campaign-plan.json': doc });
 
@@ -504,8 +530,10 @@ test('a re-bid in the plan updates the live keyword and ad group', async () => {
 	const { code, out } = await ads(['sync'], { flags: { 'no-ltv-check': true, verbose: true }, dir });
 	assert.equal(code, 0);
 	assert.match(out, /update ad group/);
-	const updates = (await calls()).filter((call) => call.args.includes('update-bulk') || call.args.includes('update'));
-	assert.ok(updates.length, 'the changed objects are pushed');
+	assert.ok(wrote().includes('PUT adgroups/10'), 'the ad group is re-bid in place');
+	assert.ok(wrote().includes('POST keywords/bulk-update'), 'and so is its keyword');
+	const kw = apple.calls.find((c) => c.path === 'keywords/bulk-update').body.items[0].data;
+	assert.deepEqual(kw, { id: '100', bid: { amount: '1.20', currency: 'USD' }, status: 'ENABLED' });
 });
 
 test('a value changed by hand is kept when the plan has not moved', async () => {
@@ -523,7 +551,9 @@ test('a value the plan and a human both moved is a conflict until --force or --a
 
 	const { code } = await ads(['sync'], { flags: { 'no-ltv-check': true, force: true }, dir });
 	assert.equal(code, 0, '--force lets the plan win');
+	assert.equal(apple.state.keywords[0].bid.amount, '1.20', 'and the live keyword now carries the plan\'s bid');
 
+	ascOk(liveAccount({ bid: 3.5 }));
 	await writeFiles(dir, { 'aso/asa/campaign-plan.json': plannedDoc({ bid: 1.2 }) });
 	const { out } = await ads(['sync'], { flags: { 'no-ltv-check': true, adopt: true }, dir });
 	assert.match(out, /adopt/);
@@ -532,8 +562,7 @@ test('a value the plan and a human both moved is a conflict until --force or --a
 });
 
 test('an ad group the plan does not contain is reported, and only --prune pauses it', async () => {
-	const extra = { id: 11, name: 'EX · hand-made', defaultBidAmount: { amount: '0.80', currency: 'USD' }, status: 'ENABLED', modificationTime: '2026-01-01T00:00:00.000Z' };
-	const groups = [{ id: 10, name: 'EX · oil change reminder', defaultBidAmount: { amount: '0.69', currency: 'USD' }, automatedKeywordsOptIn: false, status: 'ENABLED', modificationTime: '2026-01-01T00:00:00.000Z' }, extra];
+	const groups = [v1AdGroup(10, 1, 'EX · oil change reminder', 0.69), v1AdGroup(11, 1, 'EX · hand-made', 0.8)];
 	ascOk(liveAccount({ groups }));
 	const dir = await syncRepo(plannedDoc());
 	await assert.rejects(() => ads(['sync'], { flags: { 'no-ltv-check': true }, dir }), /not in the plan/);
@@ -541,6 +570,7 @@ test('an ad group the plan does not contain is reported, and only --prune pauses
 	const { code, out } = await ads(['sync'], { flags: { 'no-ltv-check': true, prune: true }, dir });
 	assert.equal(code, 0);
 	assert.match(out, /pausing ad group "EX · hand-made"/);
+	assert.equal(apple.state.adGroups.find((g) => g.id === 11).status, 'PAUSED');
 });
 
 test('an account modified after the plan was written stops the sync', async () => {
@@ -564,23 +594,28 @@ test('an ad group naming a custom product page binds it, and says so when Apple 
 	const { out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
 	assert.match(out, /product page "Runners" is not in Apple Ads yet/);
 
-	ascOk([
+	ascOk({
 		...liveAccount(),
-		['ads product-pages list', { out: { data: [{ id: 5, productPageId: 'pp-5', name: 'Runners' }] } }],
-		['ads ads list', { out: { data: [] } }],
-	]);
+		productPages: [{ id: 'pp-5', adamId: 111, name: 'Runners', state: 'VISIBLE' }],
+		ads: [{ id: 50, adGroupId: 10, creativeId: 4, name: 'default', status: 'ENABLED' }],
+	});
 	const dir2 = await syncRepo(plannedDoc({ bid: 1.2, page }));
 	const { out: out2 } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir: dir2 });
 	assert.match(out2, /product page\(s\) bound/);
+	const [creative] = apple.state.creatives;
+	assert.equal(creative.creativeType, 'CUSTOM_PRODUCT_PAGE');
+	assert.deepEqual(creative.destination.parameters, { adamId: '111', productPageId: 'pp-5' });
+	assert.equal(apple.state.ads.find((a) => a.id === 50).status, 'PAUSED', 'one enabled ad per ad group: the old one makes way');
+	assert.equal(apple.state.ads.find((a) => a.creativeId === creative.id).status, 'ENABLED');
 });
 
 // ── the paid → organic loop, and the apply half of mining ────────────────────
 
 /** A search-term report with one wasteful term and one that converts under target. */
-const MINABLE = [['ads reports search-terms', { out: reportBody([
-	reportRow({ searchTermText: 'free oil change', campaignId: 1, adGroupId: 10, adGroupName: 'EX · core' }, { spend: 20, taps: 40, installs: 0 }),
-	reportRow({ searchTermText: 'car service log', campaignId: 1, adGroupId: 10, adGroupName: 'EX · core' }, { spend: 2, taps: 10, installs: 2 }),
-]) }]];
+const MINABLE = { reports: { 'search-term': [
+	v1ReportRow({ searchTermText: 'free oil change', campaignId: 1, adGroupId: 10, adGroup: { name: 'EX · core' } }, { spend: 20, taps: 40, installs: 0 }),
+	v1ReportRow({ searchTermText: 'car service log', campaignId: 1, adGroupId: 10, adGroup: { name: 'EX · core' } }, { spend: 2, taps: 10, installs: 2 }),
+] } };
 
 test('a converting term missing from the staged listing is named as the ASO finding it is', async () => {
 	ascOk(MINABLE);
@@ -593,7 +628,7 @@ test('a converting term missing from the staged listing is named as the ASO find
 test('with no staged listing at all, mine says so rather than claiming a gap', async () => {
 	// Nothing converted, so there is no gap to report — only the absence of a
 	// listing to measure one against.
-	ascOk([['ads reports search-terms', { out: reportBody([reportRow({ searchTermText: 'free oil change', campaignId: 1 }, { spend: 20, taps: 40, installs: 0 })]) }]]);
+	ascOk({ reports: { 'search-term': [v1ReportRow({ searchTermText: 'free oil change', campaignId: 1 }, { spend: 20, taps: 40, installs: 0 })] } });
 	const dir = await planRepo();
 	const { out } = await ads(['mine'], { flags: { campaign: 1 }, dir });
 	assert.match(out, /no staged listing for en-US/);
@@ -605,18 +640,17 @@ test('mine --apply --confirm promotes a converting term into its own Exact ad gr
 	const { code, out } = await ads(['mine'], { flags: { campaign: 1, apply: true, confirm: true }, dir });
 	assert.equal(code, 0);
 	assert.match(out, /promote "car service log" → EX · car service log/);
-	const made = await calls();
-	assert.ok(made.some((call) => call.args.includes('ad-groups') && call.args.includes('create')), 'the promotion gets its own ad group');
-	assert.ok(made.some((call) => call.args.includes('campaign-negative-keywords') && call.args.includes('create-bulk')), 'the wasteful term is negated');
+	assert.ok(wrote().includes('POST adgroups'), 'the promotion gets its own ad group');
+	assert.ok(wrote().includes('POST negative-keywords/bulk-create'), 'the wasteful term is negated');
 });
 
 test('mine --apply says which promotions it could not place when the org has no Exact campaign', async () => {
 	// The rows carry no campaign id, so there is nothing to negate against
 	// either — which is the pair of warnings this checks.
-	ascOk([['ads reports search-terms', { out: reportBody([
-		reportRow({ searchTermText: 'free oil change' }, { spend: 20, taps: 40, installs: 0 }),
-		reportRow({ searchTermText: 'car service log' }, { spend: 2, taps: 10, installs: 2 }),
-	]) }], ['ads campaigns list', { out: { data: [] } }]]);
+	ascOk({ campaigns: [], reports: { 'search-term': [
+		v1ReportRow({ searchTermText: 'free oil change' }, { spend: 20, taps: 40, installs: 0 }),
+		v1ReportRow({ searchTermText: 'car service log' }, { spend: 2, taps: 10, installs: 2 }),
+	] } });
 	const dir = await planRepo();
 	const { out } = await ads(['mine'], { flags: { campaign: 1, apply: true, confirm: true }, dir });
 	assert.match(out, /no campaign to negate/);
@@ -638,45 +672,31 @@ test('report prints the monetisation line when RevenueCat can answer', async () 
 // ── the shapes the tables have to render ────────────────────────────────────
 
 test('campaigns and keywords render rows that carry almost nothing', async () => {
-	ascOk([
-		['ads campaigns list', { out: { data: [{}] } }],
-		['ads targeting-keywords list', { out: { data: [{}] } }],
-	]);
+	ascOk({ campaigns: [{}], keywords: [{ adGroupId: 10 }] });
 	const dir = await planRepo();
 	assert.match((await ads(['campaigns'], { dir })).out, /Campaigns \(1\)/);
 	assert.match((await ads(['keywords'], { flags: { campaign: 1, 'ad-group': 10 }, dir })).out, /Targeting keywords \(1\)/);
 });
 
 test('a campaign with a budget but no currency, and a serving status only, still render', async () => {
-	ascOk([['ads campaigns list', { out: { data: [{ id: 1, name: 'C', servingStatus: 'RUNNING', dailyBudgetAmount: { amount: '5.00' } }] } }]]);
+	ascOk({ campaigns: [{ id: 1, name: 'C', servingStatus: 'RUNNING', dailyBudget: { value: { amount: '5.00' } } }] });
 	const { out } = await ads(['campaigns'], { dir: await planRepo() });
 	assert.match(out, /5.00/);
 	assert.match(out, /RUNNING/);
 });
 
 test('a keyword priced without a currency renders its amount alone', async () => {
-	ascOk([['ads targeting-keywords list', { out: { data: [{ text: 'kw', matchType: 'EXACT', bidAmount: { amount: '0.60' } }] } }]]);
+	ascOk({ keywords: [{ adGroupId: 10, text: 'kw', matchType: 'EXACT', bid: { amount: '0.60' } }] });
 	const { out } = await ads(['keywords'], { flags: { campaign: 1, 'ad-group': 10 }, dir: await planRepo() });
 	assert.match(out, /0.60/);
 });
 
 test('v1 renders the campaign table, including a campaign Apple is limiting', async () => {
-	ascOk();
-	const fetch = async (url) => {
-		const href = String(url);
-		// v1 wraps every list in `result`, and pages by `pagination`.
-		if (href.endsWith('/me')) return json({ data: { me: { orgId: 555, userId: 7 } } });
-		if (href.includes('campaigns/query'))
-			return json({
-				result: [
-					{ id: 1, name: 'Exact', displayStatus: 'RUNNING', dailyBudget: { amount: '5' }, targeting: { countryOrRegion: { include: ['US'] } }, systemStatusLimitingReasons: ['BUDGET_HALF_DEPLETED'] },
-					{},
-				],
-				pagination: { pageSize: 2, offset: 0, totalResults: 2 },
-			});
-		return json({ result: [] });
-	};
-	const { out } = await ads(['v1'], { dir: await planRepo(), fetch });
+	ascOk({ campaigns: [
+		{ id: 1, name: 'Exact', displayStatus: 'RUNNING', dailyBudget: { amount: '5' }, targeting: { countryOrRegion: { include: ['US'] } }, systemStatusLimitingReasons: ['BUDGET_HALF_DEPLETED'] },
+		{},
+	] });
+	const { out } = await ads(['v1'], { dir: await planRepo() });
 	assert.match(out, /BUDGET_HALF_DEPLETED/);
 	assert.match(out, /US/);
 	assert.match(out, /Exact/);
@@ -717,7 +737,7 @@ test('a contradictory ads config is warned about on every run that reads it', as
 });
 
 test('mine refuses an org with no campaigns to mine', async () => {
-	ascOk([['ads campaigns list', { out: { data: [] } }]]);
+	ascOk({ campaigns: [] });
 	const dir = await planRepo();
 	await assert.rejects(() => ads(['mine'], { dir }), /has no campaigns to mine/);
 });
@@ -739,11 +759,7 @@ test('sync says which app id it needs when neither the config nor the plan has o
 });
 
 test('a snapshot of an account with no modification times records none', async () => {
-	ascOk([
-		['ads campaigns list', { out: { data: [{ id: 1, name: 'C' }] } }],
-		['ads ad-groups list', { out: { data: [] } }],
-		['ads targeting-keywords list', { out: { data: [] } }],
-	]);
+	ascOk({ campaigns: [{ id: 1, name: 'C' }], adGroups: [], keywords: [] });
 	const dir = await planRepo();
 	await ads(['snapshot'], { dir });
 	const doc = await readJson(dir, 'aso/asa/snapshot.json');
@@ -785,7 +801,7 @@ test('a forced replan reports the bound plan it replaced in --json too', async (
 });
 
 test('a plan with no currency and no timestamp still syncs, against the defaults', async () => {
-	ascOk([['ads campaigns list', { out: { data: [] } }]]);
+	ascOk({ campaigns: [] });
 	const dir = await planRepo({ 'aso/asa/campaign-plan.json': { app: { appId: '111' }, campaigns: [{ role: 'exact', name: 'Solo', dailyBudget: 5, countriesOrRegions: ['US'], adGroups: [], negativeKeywords: [] }] } });
 	const { code, out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
 	assert.equal(code, 0);
@@ -793,7 +809,7 @@ test('a plan with no currency and no timestamp still syncs, against the defaults
 });
 
 test('an unmanaged campaign with no status is still named', async () => {
-	ascOk([['ads campaigns list', { out: { data: [{ id: 7, name: 'Hand-made' }] } }]]);
+	ascOk({ campaigns: [{ id: 7, name: 'Hand-made' }] });
 	const dir = await syncRepo(plannedDoc());
 	const { out } = await ads(['sync'], { flags: { 'no-ltv-check': true }, dir });
 	assert.match(out, /unmanaged campaign left alone: Hand-made \(7, —\)/);
@@ -827,13 +843,11 @@ test('mine --apply takes its org from the flag when the config has none', async 
 
 test('v1 --json carries the whole account', async () => {
 	ascOk();
-	const fetch = async (url) => {
-		const href = String(url);
-		if (href.endsWith('/me')) return json({ data: { me: { orgId: 555, userId: 7 } } });
-		return json({ result: [] });
-	};
-	const { out } = await ads(['v1'], { flags: { json: true }, dir: await planRepo(), fetch });
-	assert.equal(JSON.parse(out).ok, true);
+	const { out } = await ads(['v1'], { flags: { json: true }, dir: await planRepo() });
+	const parsed = JSON.parse(out);
+	assert.equal(parsed.ok, true);
+	assert.equal(parsed.campaigns.length, 2);
+	assert.equal(apple.calls[0].headers['X-AP-Context'], `adAccountId=${ORG}`);
 });
 
 test('an account that already matches has nothing to do, and says exactly that', async () => {
@@ -857,24 +871,17 @@ test('a campaign whose budget moved is updated, and --adopt takes the live one i
 });
 
 test('a campaign create that answers with no id stops the sync rather than stamping nothing', async () => {
-	// Rules are first-match, so the overrides go ahead of the healthy account.
-	ascOk([['ads campaigns list', { out: { data: [] } }], ['ads campaigns create', { out: { data: {} } }], ...liveAccount()]);
+	ascOk({ ...liveAccount(), campaigns: [] }).state.answers['POST campaigns'] = { result: {} };
 	const dir = await syncRepo(plannedDoc());
 	await assert.rejects(() => ads(['sync'], { flags: { 'no-ltv-check': true }, dir }), /campaign create returned no id/);
 });
 
 test('--prune pauses the keywords the plan dropped, one warning per ad group', async () => {
-	const groups = [{ id: 10, name: 'EX · oil change reminder', defaultBidAmount: { amount: '0.69', currency: 'USD' }, automatedKeywordsOptIn: false, status: 'ENABLED', modificationTime: '2026-01-01T00:00:00.000Z' }];
-	ascOk([
-		['ads targeting-keywords list', { out: { data: [
-			{ id: 100, text: 'oil change reminder', matchType: 'EXACT', status: 'ACTIVE', bidAmount: { amount: '0.69', currency: 'USD' }, modificationTime: '2026-01-01T00:00:00.000Z' },
-			{ id: 101, text: 'hand added', matchType: 'EXACT', status: 'ACTIVE', bidAmount: { amount: '1.00', currency: 'USD' }, modificationTime: '2026-01-01T00:00:00.000Z' },
-		] } }],
-		...liveAccount({ groups }),
-	]);
+	ascOk({ ...liveAccount(), keywords: [v1Keyword(100, 10, 'oil change reminder', 'EXACT', 0.69), v1Keyword(101, 10, 'hand added', 'EXACT', 1)] });
 	const dir = await syncRepo(plannedDoc());
 	const { out } = await ads(['sync'], { flags: { 'no-ltv-check': true, prune: true }, dir });
 	assert.match(out, /pausing 1 keyword\(s\)/);
+	assert.equal(apple.state.keywords.find((k) => k.id === 101).status, 'PAUSED');
 });
 
 test('a keyword Apple already had is adopted into the plan on the first sync', async () => {
@@ -913,14 +920,14 @@ test('a proven monetisation signal is reported as a fact, not a warning', async 
 });
 
 test('a report pull that fails leaves the realised cost per tap unknown', async () => {
-	ascOk([['ads reports preset', { out: '', err: 'boom', code: 1 }]]);
+	ascOk().state.fail['reports/apps/campaigns/query'] = { status: 500 };
 	const dir = await planRepo();
 	const { out } = await ads(['plan'], { flags: { 'no-ltv-check': true }, dir });
 	assert.match(out, /seed|bid/);
 });
 
 test('a plan campaign with no ad groups or negatives syncs as just the campaign', async () => {
-	ascOk([['ads campaigns list', { out: { data: [] } }], ...liveAccount()]);
+	ascOk({ ...liveAccount(), campaigns: [] });
 	const dir = await syncRepo({
 		generatedAt: syncedAt, currency: 'USD', app: { appId: '111' }, budget: { daily: 10 },
 		campaigns: [{ role: 'exact', name: 'Bare', dailyBudget: 5, countriesOrRegions: ['US'] }],
@@ -931,12 +938,7 @@ test('a plan campaign with no ad groups or negatives syncs as just the campaign'
 });
 
 test('an ad group create that answers with no id stops the sync', async () => {
-	ascOk([
-		['ads campaigns list', { out: { data: [] } }],
-		['ads ad-groups create', { out: { data: {} } }],
-		['ads campaigns create', { out: { data: { id: 1 } } }],
-		...liveAccount(),
-	]);
+	ascOk({ ...liveAccount(), campaigns: [] }).state.answers['POST adgroups'] = { result: {} };
 	const dir = await syncRepo(plannedDoc());
 	await assert.rejects(() => ads(['sync'], { flags: { 'no-ltv-check': true }, dir }), /ad group create returned no id/);
 });
@@ -963,9 +965,9 @@ test('the realised cost per tap is unknown without an org, without credentials, 
 	setBin('asc', [['ads auth status', { out: 'No Apple Ads credentials\n' }]]);
 	assert.match((await apply.realisedCpt(cfg, ORG)).reason, /no Apple Ads credentials/);
 
-	ascOk([['ads reports preset', { out: reportBody([reportRow({ campaignName: 'C' }, { spend: 0, taps: 0, installs: 0 })]) }]]);
-	assert.match((await apply.realisedCpt(cfg, ORG)).reason, /no taps in the last 30 days/);
+	ascOk({ reports: { campaign: [v1ReportRow({ id: 1, name: 'C' }, { spend: 0, taps: 0, installs: 0 })] } });
+	assert.match((await withFetch(apple.fetch, () => apply.realisedCpt(cfg, ORG))).reason, /no taps in the last 30 days/);
 
-	ascOk([['ads reports preset', { out: '', err: 'boom', code: 1 }]]);
-	assert.ok((await apply.realisedCpt(cfg, ORG)).reason);
+	ascOk().state.fail['reports/apps/campaigns/query'] = { status: 500 };
+	assert.ok((await withFetch(apple.fetch, () => apply.realisedCpt(cfg, ORG))).reason);
 });
