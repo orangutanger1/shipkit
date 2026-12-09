@@ -167,10 +167,12 @@ test('collectAds reports configured-without-org when credentials exist but no or
 });
 
 /** Apple Ads v1 answering the campaign report with `rows`. */
-const adsReport = (rows) => async (url, init) => {
-	assert.match(String(url), /reports\/apps\/campaigns\/query$/);
+/** The campaign report, and the campaign list `ship status` reads health from. */
+const adsReport = (rows, campaigns = []) => async (url, init) => {
+	assert.match(String(url), /\/v1\/(reports\/apps\/campaigns|campaigns)\/query$/);
 	assert.equal(init.headers['X-AP-Context'], 'adAccountId=555');
-	return { ok: true, status: 200, text: async () => JSON.stringify({ result: { rows } }) };
+	const body = /reports/.test(String(url)) ? { result: { rows } } : { result: campaigns };
+	return { ok: true, status: 200, text: async () => JSON.stringify(body) };
 };
 const metrics = (spend, installs, taps, impressions) => ({ totalMetrics: { localSpend: { amount: String(spend), currency: 'USD' }, totalInstalls: installs, taps, impressions } });
 
@@ -218,6 +220,41 @@ test('collectAds prefers ads.orgId from config over the ASC active org', async (
 	const d = await collectAds({ cfg: { ads: { orgId: 'cfg-org' } } });
 	assert.equal(d.org, 'cfg-org');
 	delete process.env.FAKE_ASC_MODE;
+});
+
+test('collectAds reads whether each campaign is serving, and why not', async () => {
+	process.env.FAKE_ASC_MODE = 'full';
+	const campaigns = [
+		{ id: 1, name: 'Exact', systemStatus: 'RUNNING', systemStatusLimitingReasons: [], systemStatusReasons: [] },
+		{ id: 2, name: 'Brand', systemStatus: 'RUNNING', systemStatusLimitingReasons: ['BUDGET_EXHAUSTED'] },
+		{ id: 3, name: 'Disc', systemStatus: 'NOT_RUNNING', systemStatusReasons: ['PAUSED_BY_USER'] },
+		{ id: 4, name: 'Comp', systemStatus: 'NOT_RUNNING', systemStatusReasons: ['PAUSED_BY_USER'] },
+		{ id: 5, systemStatus: 'NOT_RUNNING' },
+	];
+	const d = await withFetch(adsReport([], campaigns), () => collectAds({ cfg: {} }));
+	assert.deepEqual(d.health, {
+		total: 5, running: 2,
+		stopped: { PAUSED_BY_USER: 2, UNKNOWN: 1 },
+		limited: [{ name: 'Brand', reasons: ['BUDGET_EXHAUSTED'] }],
+	});
+	const { output } = captureStdout(() => renderAds(d));
+	assert.match(output, /serving\s+2\/5 running · stopped: PAUSED_BY_USER ×2, UNKNOWN ×1/);
+	assert.match(output, /Brand: running, limited by BUDGET_EXHAUSTED/);
+});
+
+test('collectAds leaves health out when the campaign list will not come back', async () => {
+	process.env.FAKE_ASC_MODE = 'full';
+	const d = await withFetch(async (url) => (/reports/.test(String(url))
+		? { ok: true, status: 200, text: async () => JSON.stringify({ result: { rows: [] } }) }
+		: { ok: false, status: 500, text: async () => '{}' }), () => collectAds({ cfg: {} }));
+	assert.equal(d.health, null);
+	assert.doesNotMatch(captureStdout(() => renderAds(d)).output, /serving/);
+});
+
+test('renderAds: every campaign running reads green, an empty account reads as none', async () => {
+	const base = { configured: true, org: '555', campaigns: 0, spend: 0, installs: 0, taps: 0, impressions: 0, cpi: null };
+	assert.match(captureStdout(() => renderAds({ ...base, health: { total: 2, running: 2, stopped: {}, limited: [] } })).output, /serving\s+.*2\/2 running/);
+	assert.match(captureStdout(() => renderAds({ ...base, health: { total: 0, running: 0, stopped: {}, limited: [] } })).output, /no campaigns/);
 });
 
 test('renderAds notes when ads is not configured', async () => {

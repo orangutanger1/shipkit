@@ -370,6 +370,7 @@ ship ads snapshot                      # observed state, with ids
 ship ads sync --dry-run                # the mutation set, exactly
 ship ads report --level ad-group       # where a bid regression is visible
 ship ads mine --apply --confirm        # negatives + promotions, with evidence
+ship ads share                         # impression share per term, last four weeks
 ship ads popularity --contains car     # Apple's genre leaderboard, week over week; --seeds feeds aso harvest
 ```
 

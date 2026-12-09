@@ -244,22 +244,61 @@ Report-shape constraints from the preview guide — now confirmed, see
 
 ### 1. Real popularity into `aso volume` — **done**, see above.
 
-### 2. Eligibility preflight before `ads sync`
+### 2. Eligibility preflight before `ads sync` — **done**: a gate inside sync
 
-**Verified reachable.** `POST /v1/eligibilities/apps/query` returns one record per
-(supplyPlacement × countryOrRegion × deviceClass) with `state: ELIGIBLE|INELIGIBLE`
-and a `reasons` array. Today `ads sync` will create a campaign targeting storefronts
-where the app cannot serve and you find out from a zero-impression report a week
-later. Belongs in `ship preflight` or as a gate inside `ads sync`.
+Verified live 2026-12-08 (read-only), `POST /v1/eligibilities/apps/query` with
+`filters: [{field: adamId, operator: EQUALS, value: <number>}]` (no filter →
+`INVALID_ADAM_ID`). Answer: a bare `result` array, one row per supply placement ×
+storefront × device class:
 
-### 3. Impression share in `ads report`
+```json
+{"adamId": 6797103341, "supplyPlacement": "APPSTORE_TODAY_TAB", "supplySource": "APPSTORE",
+ "minAge": 18, "state": "INELIGIBLE", "countryOrRegion": "DE", "deviceClass": "IPAD"}
+```
 
-**Verified reachable.** `POST /v1/insights/apps/impression-share/query` — in v5 this was async
-(`POST /v5/custom-reports` → poll → `GET /v5/custom-reports/{id}`), which is why we
-never used it; v1 is a single synchronous call and adds `FIRST_SLOT` alongside
-`ALL_SLOTS`. It answers the question `ads report` currently cannot: the
-`ads.mjs:406` warning *"campaign(s) spent with zero installs"* can't distinguish
-losing the auction from never entering it.
+- **There is no `reasons` array**, despite the preview guide. Only `state`.
+- A storefront the app is not offered in has **no rows**. Glovebox got 728 rows
+  over 91 storefronts; 105 were INELIGIBLE, every one of them iPad × Today tab.
+
+`ads sync` now asks before its first write. A planned (not paused) campaign
+whose storefront × placement has no ELIGIBLE row on either device class
+refuses the sync with a table of the bad pairs. `--dry-run` refuses the same
+way, so it still predicts the real run. `--skip-eligibility` overrides the
+check. If the check itself fails, sync only warns.
+
+### 3. Impression share — **done**: `ship ads share`
+
+Verified live 2026-12-08 (read-only), `POST /v1/insights/apps/impression-share/query`.
+v5 made this an async custom report (create → poll → fetch), which is why shipkit
+never read it. v1 answers it in one call:
+
+```jsonc
+{ "timeRange": { "start": "2026-08-23", "end": "2026-09-19", "granularity": "WEEKLY_SUN_SAT" },
+  "filters": [{ "field": "promotedObjectId", "operator": "IN", "value": [6797103341] }],
+  "pagination": { "offset": 0, "pageSize": 1000 } }
+// → { "result": { "rows": [ { "week": "2026-09-13", "searchTerm": "mechanic", "countryOrRegion": "US",
+//       "promotedObjectId": 6797103341, "appName": "Wrenchy: Car Service Log", "rank": 6,
+//       "searchPopularity1to5": 3, "lowImpressionShare": 0.02, "highImpressionShare": 0.02 } ] },
+//     "pagination": { "totalCount": 54 } }
+```
+
+| Rule | Evidence |
+| --- | --- |
+| `timeRange.granularity` is required: `DAILY` or `WEEKLY_SUN_SAT` | `WEEKLY` → allowed values listed |
+| max range: **28 days** weekly, **30 days** daily | `LIMIT_EXCEEDED_FIELD` |
+| filters: `promotedObjectId` (**`IN` only**), `countryOrRegion`, `searchTerm` | `campaignId`, `adamId`, slot fields → `not a recognized field` |
+| **no `FIRST_SLOT` / `ALL_SLOTS` split**, despite the preview guide | top-level `slot` → `REQUEST_UNRECOGNIZED_PROPERTY` |
+| shares are fractions, as a low–high band; `rank` is `null` when you never showed | live |
+| no campaign scoping: one row per search term × storefront × period | live |
+
+`ship ads share` reads the last four complete weeks for the app in
+`ship.config.json` (`--to` moves the window back, `--country` narrows it). For
+each term it shows the latest band, the average share, your rank and the
+popularity tier. It marks a term **losing** when the share is under 10% (you
+enter the auction and lose it: a bid question) and **not shown** when the rank
+is null and the share is 0 (you are not entering at all: bid floor, budget or
+relevance). This answers the question `ads report`'s "spent with zero
+installs" warning could not, and that warning now points at it.
 
 ### 4. Bulk keyword writes in `ads sync` — **done** in the cutover
 
@@ -305,11 +344,22 @@ does with it:
 - `--contains <stem> --seeds` prints the matching terms as one comma list for
   `ship aso harvest --seeds`, which finds the long tail from those heads.
 
-### 6. Campaign health in `ship status ads`
+### 6. Campaign health in `ship status` — **done**
 
-`systemStatusLimitingReasons` on the campaign object says why a campaign is not
-running. Incomplete as specified: the endpoint identifying *which* storefront is
-affected is "shared later" in the preview doc.
+Verified live 2026-12-08 on campaigns and ad groups:
+
+| Field | Values seen |
+| --- | --- |
+| `systemStatus` | `RUNNING`, `NOT_RUNNING` |
+| `systemStatusReasons` | why one is not running: `PAUSED_BY_USER` |
+| `systemStatusLimitingReasons` | what throttles one that runs (empty on this account) |
+| `displayStatus` | `PAUSED`; ad groups under a paused campaign: `CAMPAIGN_ON_HOLD` |
+
+`ship status --section ads` adds a `serving` line, e.g.
+`0/4 running · stopped: PAUSED_BY_USER ×4`, and names each running campaign that
+has limiting reasons. The per-storefront detail the preview guide promised
+"later" is still not there; the eligibility gate (backlog 2) covers the
+storefront half before a sync.
 
 ### 7. Attribution loop (needs app-side work)
 

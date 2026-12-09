@@ -411,6 +411,28 @@ test('sync creates what the plan describes and records the Apple ids back into i
 	assert.equal(apple.state.creatives.length, 1, 'one default-page creative serves every ad group');
 });
 
+test('sync asks where the app may serve, and refuses a plan aimed where it cannot', async () => {
+	ascOk({ campaigns: [], eligibilities: [
+		{ adamId: 111, supplyPlacement: 'APPSTORE_SEARCH_RESULTS', countryOrRegion: 'US', deviceClass: 'IPHONE', state: 'INELIGIBLE' },
+		{ adamId: 111, supplyPlacement: 'APPSTORE_SEARCH_RESULTS', countryOrRegion: 'US', deviceClass: 'IPAD', state: 'INELIGIBLE' },
+	] });
+	const dir = await planRepo();
+	await ads(['plan'], { flags: { 'no-ltv-check': true }, dir });
+	await assert.rejects(() => ads(['sync'], { flags: { 'no-ltv-check': true }, dir }), (err) => {
+		assert.match(err.message, /where Apple will not serve this app/);
+		assert.match(err.hint, /--skip-eligibility/);
+		return true;
+	});
+	assert.deepEqual(wrote(), [], 'refused before the first write');
+	const asked = apple.calls.find((c) => c.path === 'eligibilities/apps/query').body;
+	assert.deepEqual(asked.filters, [{ field: 'adamId', operator: 'EQUALS', value: 111 }]);
+
+	apple.calls.length = 0;
+	const { code } = await ads(['sync'], { flags: { 'no-ltv-check': true, 'skip-eligibility': true }, dir });
+	assert.equal(code, 0, '--skip-eligibility pushes anyway');
+	assert.equal(apple.calls.some((c) => c.path === 'eligibilities/apps/query'), false);
+});
+
 test('sync --dry-run issues no mutation at all', async () => {
 	ascOk({ campaigns: [] });
 	const dir = await planRepo();

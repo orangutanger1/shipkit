@@ -21,6 +21,7 @@ const BASE = 'https://api.ads.apple.com/v1/';
  *   fail: Record<string, {status: number, body?: unknown}>,
  *   answers: Record<string, unknown>,
  *   nextId: number,
+ *   eligibilities?: Obj[],
  * }} AdsState
  */
 
@@ -29,6 +30,7 @@ const COLLECTIONS = {
 	campaigns: 'campaigns', adgroups: 'adGroups', keywords: 'keywords', 'negative-keywords': 'negatives',
 	creatives: 'creatives', ads: 'ads', 'product-pages': 'productPages',
 };
+const PLACEMENTS = ['APPSTORE_SEARCH_RESULTS', 'APPSTORE_SEARCH_TAB', 'APPSTORE_TODAY_TAB', 'APPSTORE_PRODUCT_PAGES'];
 const REPORT_LEVELS = { campaigns: 'campaign', adgroups: 'ad-group', keywords: 'keyword', searchterms: 'search-term' };
 
 /** @param {Obj} row @param {{field: string, operator: string, value: unknown}} f */
@@ -101,6 +103,13 @@ export function fakeAds(given = {}) {
 			const filtered = rows.filter((r) => (body?.filters ?? []).every((/** @type {any} */ f) => reportPasses(reportView(level, r), f)));
 			const { offset = 0, pageSize = 1000 } = body?.pagination ?? {};
 			return reply({ result: { rows: filtered.slice(offset, offset + pageSize) }, pagination: { offset, pageSize, totalCount: filtered.length } });
+		}
+
+		if (path === 'eligibilities/apps/query' && method === 'POST') {
+			// Unseeded, the app may serve everywhere in the US — the storefront every plan here targets.
+			const adamId = body?.filters?.find((/** @type {any} */ f) => f.field === 'adamId')?.value;
+			const rows = state.eligibilities ?? PLACEMENTS.map((supplyPlacement) => ({ adamId, supplyPlacement, countryOrRegion: 'US', deviceClass: 'IPHONE', state: 'ELIGIBLE' }));
+			return reply(page(rows, body));
 		}
 
 		const bulk = /^(keywords|negative-keywords)\/bulk-(create|update)$/.exec(path);
